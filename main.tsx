@@ -8,7 +8,6 @@ import {
   Plus,
   Search,
   House,
-  HeartHandshake,
   Eye,
   EyeOff,
   ArrowRight,
@@ -460,8 +459,10 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
 function Brand() {
   return (
     <div className="brand">
-      <HeartHandshake />
-      PKH-KU
+      <img src="/pkh-ku.svg" alt="" width="54" height="48" />
+      <span>
+        PKH<em>-KU</em>
+      </span>
     </div>
   );
 }

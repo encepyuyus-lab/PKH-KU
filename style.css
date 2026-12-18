@@ -111,14 +111,6 @@ nav {
   font-weight: 850;
   letter-spacing: -1px;
 }
-.brand svg {
-  background: #00766b;
-  color: white;
-  width: 40px;
-  height: 40px;
-  padding: 7px;
-  border-radius: 13px;
-}
 .hero,
 aside {
   background: #075556;
@@ -313,10 +305,6 @@ aside h2 {
   margin-top: 54px;
   font-size: 37px;
 }
-aside .brand svg {
-  background: white;
-  color: #00766b;
-}
 .login {
   padding: 52px 11%;
   align-self: center;
@@ -448,5 +436,39 @@ aside .brand svg {
   details:not(.add),
   section {
     padding: 12px;
+  }
+}
+.brand {
+  gap: 8px;
+  font-size: 25px;
+  letter-spacing: -1.25px;
+  font-weight: 800;
+}
+.brand img {
+  object-fit: contain;
+}
+.brand em {
+  font-style: normal;
+  color: #00796d;
+}
+aside .brand em {
+  color: #ffda32;
+}
+aside .brand {
+  font-size: 29px;
+}
+aside .brand img {
+  width: 66px;
+  height: 58px;
+}
+@media (max-width: 760px) {
+  .brand img,
+  aside .brand img {
+    width: 46px;
+    height: 41px;
+  }
+  .brand,
+  aside .brand {
+    font-size: 23px;
   }
 }
