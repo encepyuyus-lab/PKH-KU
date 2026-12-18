@@ -35,7 +35,13 @@ const client =
         },
       })
     : null;
-type Person = { id: string; nama: string; aktif: boolean; akun: string };
+type Person = {
+  wilayah?: string;
+  id: string;
+  nama: string;
+  aktif: boolean;
+  akun: string;
+};
 type Group = {
   id: string;
   nama: string;
@@ -172,8 +178,15 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
     const info = role.data;
     const isAdmin = info?.admin === true;
     const profile = info?.profil;
+    if (!isAdmin && (profile || info?.ketua)) {
+      location.replace("/");
+      return;
+    }
     const p = isAdmin
-      ? await db.from("pendamping").select("id,nama,aktif,akun").order("nama")
+      ? await db
+          .from("pendamping")
+          .select("id,nama,aktif,akun,wilayah")
+          .order("nama")
       : { data: [], error: null };
     const scope = db
       .from("kelompok")
@@ -372,20 +385,38 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
                     e.preventDefault();
                     const form = e.currentTarget,
                       data = new FormData(form);
-                    const akun = String(data.get("akun")),
-                      nama = String(data.get("nama")).trim();
+                    const nama = String(data.get("nama")).trim();
                     if (
                       nama &&
                       confirm(
                         "Berikan akses pendamping kepada " +
                           nama +
-                          " dengan ID " +
-                          akun +
+                          " melalui akun " +
+                          data.get("username") +
                           "?",
                       )
                     )
                       void save(
-                        db.from("pendamping").insert({ akun, nama }),
+                        db.functions
+                          .invoke("kelompok", {
+                            body: {
+                              jenis: "pendamping",
+                              nama,
+                              username: data.get("username"),
+                              password: data.get("password"),
+                              wilayah: data.get("wilayah"),
+                            },
+                          })
+                          .then(({ error }) => ({
+                            error: error
+                              ? {
+                                  code:
+                                    error.context?.status === 409
+                                      ? "23505"
+                                      : "gagal",
+                                }
+                              : null,
+                          })),
                         form,
                       );
                   }}
@@ -395,8 +426,28 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
                     <input name="nama" required maxLength={120} />
                   </label>
                   <label>
-                    ID akun Supabase Auth
-                    <input name="akun" required pattern={uuid} />
+                    Wilayah kerja
+                    <input name="wilayah" required maxLength={120} />
+                  </label>
+                  <label>
+                    Username
+                    <input
+                      name="username"
+                      autoComplete="off"
+                      required
+                      pattern="[A-Za-z0-9_.\-]{3,64}"
+                    />
+                  </label>
+                  <label>
+                    Kata sandi (minimal 10 karakter)
+                    <input
+                      type="password"
+                      name="password"
+                      autoComplete="new-password"
+                      required
+                      minLength={10}
+                      maxLength={128}
+                    />
                   </label>
                   <button disabled={busy}>Daftarkan</button>
                 </form>
@@ -444,8 +495,8 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
                     </button>
                   ) : (
                     <span>
-                      Daftarkan pendamping pertama dengan ID akun yang sudah
-                      diverifikasi.
+                      Daftarkan pendamping pertama dengan username dan wilayah
+                      kerja.
                     </span>
                   )}
                 </div>
@@ -458,7 +509,7 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
                       {p.aktif ? "Aktif" : "Nonaktif"}
                     </small>
                     <p>
-                      <code>{p.akun}</code>
+                      <small>{p.wilayah || "Wilayah belum diisi"}</small>
                     </p>
                   </div>
                   <button
@@ -811,6 +862,7 @@ function App() {
           setError("");
           try {
             const { error } = await client.auth.signOut({ scope: "local" });
+            if (!error) location.replace("/");
             if (error) throw error;
           } catch {
             window.alert(

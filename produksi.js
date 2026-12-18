@@ -1,3 +1,4 @@
+import "./riwayat.js";
 import * as p2Exif from "./exif.js";
 window.p2Exif = p2Exif;
 import { createClient } from "@supabase/supabase-js";

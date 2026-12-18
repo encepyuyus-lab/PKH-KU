@@ -42,13 +42,27 @@ Deno.serve(async (req) => {
       headers: userHeaders,
       body: "{}",
     });
-    if (!user.id || !role.ok || !(await role.json())?.profil) return deny();
-    const { username, password, groupName, chairName, kampung, desa } =
-      await req.json();
+    if (!user.id || !role.ok) return deny();
+    const profil = await role.json();
+    const {
+      jenis,
+      nama,
+      wilayah,
+      username,
+      password,
+      groupName,
+      chairName,
+      kampung,
+      desa,
+    } = await req.json();
+    const daftar = jenis === "pendamping";
+    if (daftar ? profil?.admin !== true : !profil?.profil) return deny();
     if (
-      ![username, groupName, chairName, kampung, desa].every(
-        (x) => typeof x === "string" && x.trim() && x.length <= 120,
-      ) ||
+      !(
+        daftar
+          ? [username, nama, wilayah]
+          : [username, groupName, chairName, kampung, desa]
+      ).every((x) => typeof x === "string" && x.trim() && x.length <= 120) ||
       !/^[-.\w]{3,64}$/.test(username) ||
       typeof password !== "string" ||
       password.length < 10 ||
@@ -73,24 +87,31 @@ Deno.serve(async (req) => {
     if (!account.ok) return deny();
     const { id } = await account.json();
     if (!id) return deny();
-    const result = await fetch(base + "/rest/v1/rpc/buat_kelompok_produksi", {
-      method: "POST",
-      headers: service,
-      body: JSON.stringify({
-        pemilik: user.id,
-        ketua_baru: id,
-        data: {
-          username,
-          groupName,
-          chairName,
-          kampung,
-          desa,
-          alias,
-          garam,
-          rahasia,
-        },
-      }),
-    });
+    const result = await fetch(
+      base +
+        "/rest/v1/rpc/" +
+        (daftar ? "buat_pendamping_produksi" : "buat_kelompok_produksi"),
+      {
+        method: "POST",
+        headers: service,
+        body: JSON.stringify({
+          pemilik: user.id,
+          ketua_baru: id,
+          data: {
+            nama,
+            wilayah,
+            username,
+            groupName,
+            chairName,
+            kampung,
+            desa,
+            alias,
+            garam,
+            rahasia,
+          },
+        }),
+      },
+    );
     if (!result.ok) {
       if (result.status === 409 || result.status === 400)
         await fetch(base + "/auth/v1/admin/users/" + id, {
@@ -101,7 +122,7 @@ Deno.serve(async (req) => {
     }
     return reply({
       groupId: await result.json(),
-      message: "Kelompok berhasil dibuat.",
+      message: "Akun berhasil dibuat.",
     });
   } catch {
     return reply(

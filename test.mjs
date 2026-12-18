@@ -49,6 +49,24 @@ for (let n of [1, 2]) {
 // roles
 await db.exec(`reset role; insert into auth.users values ('${id(3)}'),('${id(4)}'),('${id(5)}');
 insert into admin_pusat values ('${id(3)}');`);
+await db.exec("begin;set local role service_role");
+const provision = (n) =>
+  db.query("select public.buat_pendamping_produksi($1,$2,$3)", [
+    id(n),
+    id(5),
+    {
+      nama: "Uji",
+      wilayah: "A",
+      username: "uji.test",
+      garam: "uji",
+      alias: "uji@example.invalid",
+      rahasia: "uji",
+    },
+  ]);
+await provision(3);
+await db.exec("rollback;begin;set local role service_role");
+await assert.rejects(provision(1), /Akses ditolak/);
+await db.exec("rollback");
 const login = (n) => db.exec(`set role authenticated; set test.uid='${id(n)}'`);
 const count = async (t) => (await db.query("select * from " + t)).rows.length;
 const assign = (n) =>
@@ -199,6 +217,22 @@ assert.equal(
   ).rows[0].n,
   2,
 );
+const arsip = (
+  await db.query("select id,versi from p2k2 where materi='Gabungan'")
+).rows[0];
+const koreksi = (aksi, rev) =>
+  db.query("select public.koreksi_p2k2($1,$2,$3,$4)", [
+    arsip.id,
+    rev,
+    aksi,
+    { alasan: "Uji" },
+  ]);
+await login(2);
+await assert.rejects(koreksi("hapus", arsip.versi), /tidak tersedia/);
+await login(1);
+await koreksi("hapus", arsip.versi);
+await assert.rejects(koreksi("pulihkan", arsip.versi), /Data berubah/);
+await koreksi("pulihkan", arsip.versi + 1);
 await action("kpm", {
   foto,
   data: {

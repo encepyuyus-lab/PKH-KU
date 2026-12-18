@@ -9,6 +9,7 @@ function history(r) {
   const b = r.bukti || {};
   return {
     meetingId: r.id,
+    versi: r.versi,
     date: r.tanggal,
     groupNames: r.grup_lama,
     desa: r.tempat,
@@ -194,17 +195,20 @@ export async function p2k2(
       );
       return { meetingId: saved.id, message };
     }
+    case "koreksiP2K2":
+      return rpc("koreksi_p2k2", d);
     case "getP2K2History":
       return (
         await read(
           table()
             .select(
-              "id,tanggal,grup_lama,tempat,kecamatan,materi,mulai,selesai,petugas:bukti->>nama",
+              "id,versi,tanggal,grup_lama,tempat,kecamatan,materi,mulai,selesai,petugas:bukti->>nama",
             )
-            .eq("dihapus", false)
+            .eq("dihapus", !!d?.trash)
             .eq("status", "Terlaksana")
             .order("tanggal", { ascending: false })
-            .limit(200),
+            .order("id")
+            .range(d?.offset || 0, (d?.offset || 0) + 99),
         )
       ).map((r) => ({ ...history(r), officer: r.petugas || "" }));
     case "getP2K2MeetingDetail": {
@@ -219,6 +223,12 @@ export async function p2k2(
       return {
         ...history(r),
         groupIds: r.gabungan?.join(","),
+        startTime:
+          r.mulai?.slice(0, 5) || a.mulai?.padStart(5, "0").slice(0, 5),
+        endTime:
+          r.selesai?.slice(0, 5) || a.selesai?.padStart(5, "0").slice(0, 5),
+        kecamatan: r.kecamatan || a.kecamatan,
+        drivePhoto: /^[a-zA-Z0-9_-]{15,}$/.test(a.foto) ? a.foto : null,
         officer: b.nama || a.nama,
         nip: b.nip || a.nip,
         kopName: b.kop || a.kop,
@@ -233,8 +243,9 @@ export async function p2k2(
             kpmId: m.id,
             name: m.nama,
             status: r.presensi[m.id][0],
-            note: b.catatan?.[m.id] || "",
-            signature: attachment(b.paraf?.[m.id]),
+            note: b.catatan?.[m.id] ?? a.peserta?.[m.id]?.catatan ?? "",
+            signature:
+              r.presensi[m.id] === "Hadir" ? attachment(b.paraf?.[m.id]) : null,
           })),
       };
     }

@@ -822,7 +822,7 @@ body.role-pendamping-nav #mainBottomNav button[data-role="KETUA"]{display:none!i
 </style>
 </head>
 <body>
-<header><div class="inner"><img class="brand-mark" src="/pkh-ku.svg" alt="Logo PKH-KU"><div class="brand-copy"><div class="brand-kicker"><small>APLIKASI</small></div><h1>PKH-KU</h1><p>Sistem Informasi Pengelolaan Data dan Layanan PKH</p></div><img class="brand-profile" src="/pkh-ku.svg" alt="Logo Kementerian Sosial Republik Indonesia"><div class="brand-actions"><button type="button" class="about-app-btn about-app-icon-only" onclick="openPkhKuAbout()" aria-label="Informasi Aplikasi PKH-KU" title="Informasi Aplikasi"><span class="about-app-icon" aria-hidden="true">📢</span></button><span class="brand-version-top">UJI MIGRASI · v118.7.3</span></div></div></header>
+<header><div class="inner"><img class="brand-mark" src="/pkh-ku.svg" alt="Logo PKH-KU"><div class="brand-copy"><div class="brand-kicker"><small>APLIKASI</small></div><h1>PKH-KU</h1><p>Sistem Informasi Pengelolaan Data dan Layanan PKH</p></div><img class="brand-profile" src="/pkh-ku.svg" alt="Logo Kementerian Sosial Republik Indonesia"><div class="brand-actions"><button type="button" class="about-app-btn about-app-icon-only" onclick="openPkhKuAbout()" aria-label="Informasi Aplikasi PKH-KU" title="Informasi Aplikasi"><span class="about-app-icon" aria-hidden="true">📢</span></button><span class="brand-version-top">v118.8</span></div></div></header>
 <div id="pkhKuAboutModal" class="pkhku-about-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pkhKuAboutTitle" onclick="if(event.target===this)closePkhKuAbout()">
  <div class="pkhku-about-card">
   <div class="pkhku-about-head">
@@ -1044,7 +1044,7 @@ body.role-pendamping-nav #mainBottomNav button[data-role="KETUA"]{display:none!i
       <div id="p2PrintArea" class="hidden"></div>
       <div class="panel" style="margin-top:18px">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-          <div><h3 style="margin:0">Riwayat Absensi P2K2</h3><p class="muted" style="margin:5px 0 0">Buka kegiatan yang sudah tersimpan untuk melihat daftar hadir dan mencetak ulang PDF.</p></div>
+          <div><h3 style="margin:0">Riwayat Absensi P2K2</h3><p class="muted" style="margin:5px 0 0">Buka atau edit daftar hadir, cetak PDF, atau pulihkan kegiatan dari Sampah.</p></div>
           <button class="btn secondary" type="button" onclick="loadP2K2History()">Muat Riwayat</button>
         </div>
         <div id="p2HistoryList" style="margin-top:12px"><span class="muted">Tekan “Muat Riwayat” untuk menampilkan absensi yang sudah tersimpan.</span></div>
@@ -3088,15 +3088,7 @@ function downloadP2K2Pdf(){
 }
 function printP2K2(){downloadP2K2Pdf();}
 
-async function loadP2K2History(){
- const box=$('p2HistoryList');box.innerHTML='<span class="muted">Memuat riwayat absensi...</span>';
- $('p2HistoryDetail').innerHTML='';
- try{
-  const rows=await callServer('getP2K2History',token);
-  if(!rows.length){box.innerHTML='<p class="muted">Belum ada absensi P2K2 yang tersimpan.</p>';return;}
-  box.innerHTML=rows.map((r,i)=>`<div class="p2-row" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><b>${esc(r.date)} — ${esc(r.moduleName)}</b><div class="muted">${esc(r.groupNames)} • ${esc(r.desa)}, ${esc(r.kecamatan)}<br>Jam ${esc(formatP2K2Time(r.startTime))}–${esc(formatP2K2Time(r.endTime))} • Pendamping: ${esc(r.officer)}<br><small>No. ${esc(r.meetingId)}${r.createdAt?' • Disimpan '+esc(r.createdAt):''}</small></div></div><button class="btn secondary" type="button" onclick="openP2K2History('${esc(r.meetingId)}')">Buka / Cetak PDF</button></div>`).join('');
- }catch(e){box.innerHTML='<span class="error">'+esc(e.message)+'</span>';}
-}
+function loadP2K2History(){return window.arsip()}
 async function openP2K2History(meetingId){
  const box=$('p2HistoryDetail');box.innerHTML='<span class="muted">Membuka arsip absensi...</span>';
  try{
@@ -3108,6 +3100,7 @@ async function openP2K2History(meetingId){
   $('p2PrintArea').innerHTML=`<div class="p2-print-head"><div class="p2-print-kop-row">${logo}<div class="p2-kop-lines">${esc(d.kopName||'KOP SURAT / INSTANSI')}</div></div><div class="p2-print-address">${esc(d.kopAddress||'')}</div><hr><h3>DAFTAR HADIR KEGIATAN P2K2</h3></div><div class="p2-print-meta">Nama Kelompok: ${esc(d.groupNames)}<br>Desa: ${esc(d.desa)}<br>Kecamatan: ${esc(d.kecamatan)}<br>Materi Modul: ${esc(d.moduleName)}<br>Tanggal: ${esc(d.date)}<br>Jam: ${esc(formatP2K2Time(d.startTime))} - ${esc(formatP2K2Time(d.endTime))}</div><table class="p2-print-table"><thead><tr><th>No.</th><th>Nama KPM / NIK</th><th>Alamat (Kampung / RT-RW)</th><th>Presensi</th><th>Keterangan</th><th>Paraf</th></tr></thead><tbody>${rows}</tbody></table><div class="p2-print-footer">Pendamping Sosial<br>ASN-PPPK Penata Layanan Operasional<br>${d.officerSignature?`<img class="p2-print-sign" style="display:block;margin:4px 0 4px auto;max-width:130px;max-height:55px" src="data:${d.officerSignature.mime};base64,${d.officerSignature.base64}">`:'<br><br><br>'}<b>${esc(d.officer)}</b><br>NIP. ${esc(d.nip)}</div>${photo}`;
   $('p2PrintArea').classList.remove('hidden');
   box.innerHTML=`<div class="p2-row"><b>Arsip dibuka: ${esc(d.date)} — ${esc(d.moduleName)}</b><div class="muted">${d.attendance.length} peserta • ${esc(d.groupNames)}</div><div class="actions"><button class="btn" type="button" onclick="printSavedP2K2()">Unduh PDF / Cetak Arsip Ini</button><button class="btn secondary" type="button" onclick="document.getElementById('p2PrintArea').scrollIntoView({behavior:'smooth'})">Lihat Pratinjau Arsip</button></div></div>`;
+  if(d.drivePhoto)box.insertAdjacentHTML("beforeend",'<a target="_blank" rel="noopener noreferrer" href="https://drive.google.com/open?id='+d.drivePhoto+'">Buka foto asli di Drive</a>');
  }catch(e){box.innerHTML='<span class="error">'+esc(e.message)+'</span>';}
 }
 function printSavedP2K2(){
