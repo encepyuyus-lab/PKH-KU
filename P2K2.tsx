@@ -29,7 +29,11 @@ export default function P2K2({
   db,
   group,
   owner,
+  expanded = false,
+  changed,
 }: {
+  expanded?: boolean;
+  changed?: () => void;
   db: SupabaseClient;
   group: { id: string; nama: string; kpm: Member[] };
   owner: string;
@@ -40,7 +44,7 @@ export default function P2K2({
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [reload, setReload] = useState(0);
-  const [opened, setOpened] = useState(false);
+  const [opened, setOpened] = useState(expanded);
   const [ready, setReady] = useState(false);
   useEffect(() => {
     if (!opened) return;
@@ -103,6 +107,7 @@ export default function P2K2({
           ? "Tidak bisa memulihkan karena kegiatan yang sama sudah ada pada tanggal tersebut."
           : "Perubahan gagal. Klik Perbarui dan coba lagi.",
       );
+    changed?.();
     setRows((prev) =>
       prev.map((item) =>
         item.id === r.id
@@ -162,13 +167,18 @@ export default function P2K2({
           ? "Materi ini sudah tercatat pada tanggal yang sama."
           : "Gagal menyimpan. Periksa koneksi, lalu muat ulang jika data berubah.",
       );
+    changed?.();
     setMonth(tanggal.slice(0, 7));
     setEdit(null);
     setNote("Kegiatan tersimpan.");
     setReload((n) => n + 1);
   }
   return (
-    <details className="meet" onToggle={(e) => setOpened(e.currentTarget.open)}>
+    <details
+      open={expanded}
+      className="meet"
+      onToggle={(e) => setOpened(e.currentTarget.open)}
+    >
       <summary>P2K2 · Absensi & laporan</summary>
       {edit ? (
         <form onSubmit={submit}>

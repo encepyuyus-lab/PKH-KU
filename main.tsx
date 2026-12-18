@@ -2,6 +2,9 @@ import P2K2 from "./P2K2";
 import "@fontsource-variable/plus-jakarta-sans/index.css";
 import {
   Users,
+  CalendarDays,
+  ClipboardCheck,
+  Wallet,
   UserCheck,
   UserMinus,
   RefreshCw,
@@ -39,6 +42,77 @@ type Group = {
 };
 const uuid =
   "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
+const menu = [
+  ["Kelompok", House],
+  ["Data KPM", Users],
+  ["P2K2 & Absensi", CalendarDays],
+  ["Komitmen", ClipboardCheck],
+  ["Rekonsiliasi", Wallet],
+] as const;
+type Entry = {
+  nama: string;
+  periode: string;
+  uraian: string;
+  hasil: string;
+  status: string;
+};
+function Archive({ group, tab }: { group: string; tab: number }) {
+  const [rows, set] = useState<Entry[] | null>(null);
+  const [search, find] = useState("");
+  const [failed, fail] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void client!
+      .rpc("arsip_grup", {
+        grup: group,
+        jenis: tab === 3 ? "KOMITMEN" : "REKONSILIASI_PENCAIRAN",
+      })
+      .then(({ data, error }) => {
+        if (active) {
+          fail(!!error);
+          set(data ?? []);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [group, tab]);
+  if (failed) return <p>Arsip gagal dimuat. Tekan Muat ulang.</p>;
+  if (!rows) return <p>Memuat arsip…</p>;
+  const list = rows.filter((r) =>
+    Object.values(r)
+      .join(" ")
+      .toLowerCase()
+      .includes(search.trim().toLowerCase()),
+  );
+  return (
+    <>
+      <p>Arsip lama · Hanya baca · {list.length} laporan</p>
+      <input
+        type="search"
+        placeholder="Cari nama, periode, atau hasil"
+        aria-label="Cari arsip"
+        value={search}
+        onChange={(e) => find(e.target.value)}
+      />
+      {list.map((r, i) => (
+        <section className="entry" key={i}>
+          <div>
+            <b>{r.nama}</b>
+            <br />
+            {r.periode}
+          </div>
+          <div>
+            {r.uraian}
+            <br />
+            {r.hasil}
+          </div>
+          <strong>{r.status}</strong>
+        </section>
+      ))}
+    </>
+  );
+}
 function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
   const db = client!;
   const [groups, setGroups] = useState<Group[]>([]);
@@ -47,21 +121,43 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(true);
   const [query, setQuery] = useState("");
-  const owner = people.find((p) => p.akun === uid && p.aktif);
+  const [owner, setOwner] = useState<{ id: string; nama: string } | null>(null);
+  const [meetings, setMeetings] = useState(0);
+  const key = "menu:" + uid;
+  const [tab, setTab] = useState(
+    () => Number(sessionStorage.getItem(key)) || 0,
+  );
+  const [selected, choose] = useState(
+    () => sessionStorage.getItem(key + ":group") || "",
+  );
+  const current = groups.find((g) => g.id === selected) ?? groups[0];
+  const [revision, bump] = useState(0);
   async function refresh(note = "") {
     setBusy(true);
-    const [a, p, g] = await Promise.all([
-      db.from("admin_pusat").select("akun").eq("akun", uid),
-      db.from("pendamping").select("id,nama,aktif,akun").order("nama"),
-      db
-        .from("kelompok")
-        .select("id,nama,ketua,pendamping_id,kpm(id,nama,desa,bantuan)")
-        .order("nama"),
-    ]);
-    const failed = a.error || p.error || g.error;
-    setAdmin(!failed && !!a.data?.length);
+    const role = await db.rpc("dasbor_saya");
+    const info = role.data;
+    const isAdmin = info?.admin === true;
+    const profile = info?.profil;
+    const p = isAdmin
+      ? await db.from("pendamping").select("id,nama,aktif,akun").order("nama")
+      : { data: [], error: null };
+    const scope = db
+      .from("kelompok")
+      .select("id,nama,ketua,pendamping_id,kpm(id,nama,desa,bantuan)")
+      .order("nama");
+    const g =
+      isAdmin || (!profile && !info?.ketua)
+        ? { data: [], error: null }
+        : await (profile
+            ? scope.eq("pendamping_id", profile.id)
+            : scope.eq("id", info.ketua).eq("ketua", uid));
+    const failed = role.error || !info || p.error || g.error;
+    setAdmin(!failed && isAdmin);
+    setOwner(failed ? null : (profile ?? null));
+    setMeetings(info?.kegiatan ?? 0);
     setPeople(failed ? [] : (p.data ?? []));
     setGroups(failed ? [] : (g.data ?? []));
+    bump((n) => n + 1);
     setMessage(failed ? "Gagal memuat data. Coba muat ulang." : note);
     setBusy(false);
   }
@@ -95,7 +191,7 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
   const title = admin
     ? "Admin Pusat"
     : owner
-      ? "Kelompok dampingan"
+      ? "Dasbor Pendamping"
       : groups.length
         ? "Ketua Kelompok"
         : "Akses akun";
@@ -125,6 +221,47 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
                   : "Informasi akun Anda"}
           </span>
         </div>
+        {owner && !admin && (
+          <>
+            <div className="stats">
+              <div>
+                <House />
+                <span>
+                  Kelompok<b>{groups.length}</b>
+                </span>
+              </div>
+              <div>
+                <Users />
+                <span>
+                  Total KPM<b>{groups.reduce((n, g) => n + g.kpm.length, 0)}</b>
+                </span>
+              </div>
+              <div>
+                <CalendarDays />
+                <span>
+                  P2K2 terlaksana<b>{meetings}</b>
+                </span>
+              </div>
+            </div>
+            <div className="modules" role="group" aria-label="Menu pendamping">
+              {menu.map(([label, Icon], i) => (
+                <button
+                  key={label}
+                  aria-pressed={tab === i}
+                  onClick={() => {
+                    setTab(i);
+                    setQuery("");
+                    setMessage("");
+                    sessionStorage.setItem(key, String(i));
+                  }}
+                >
+                  <Icon />
+                  {label}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
         {admin && (
           <div className="stats">
             <div>
@@ -153,7 +290,9 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
               {admin
                 ? "Daftar pendamping"
                 : owner
-                  ? "Daftar kelompok"
+                  ? tab === 0
+                    ? "Daftar kelompok"
+                    : menu[tab][0]
                   : groups.length
                     ? "Anggota kelompok"
                     : "Status akses"}
@@ -304,14 +443,52 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
               ))}
             </>
           )}
-          {!admin && (
+          {owner &&
+            !admin &&
+            tab >= 2 &&
+            (current ? (
+              <>
+                <label>
+                  Pilih kelompok
+                  <select
+                    className="pick"
+                    value={current.id}
+                    onChange={(e) => {
+                      choose(e.target.value);
+                      sessionStorage.setItem(key + ":group", e.target.value);
+                    }}
+                  >
+                    {groups.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.nama}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {tab === 2 ? (
+                  <P2K2
+                    key={current.id}
+                    expanded
+                    db={db}
+                    owner={owner.nama}
+                    group={current}
+                    changed={() => void refresh()}
+                  />
+                ) : (
+                  <Archive
+                    key={tab + current.id + revision}
+                    group={current.id}
+                    tab={tab}
+                  />
+                )}
+              </>
+            ) : (
+              <p>Tambahkan kelompok terlebih dahulu.</p>
+            ))}
+          {!admin && (!owner || tab < 2) && (
             <>
-              {owner && (
+              {owner && tab === 0 && (
                 <>
-                  <section>
-                    <House /> {groups.length} kelompok ·{" "}
-                    {groups.reduce((n, g) => n + g.kpm.length, 0)} KPM
-                  </section>
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
@@ -341,16 +518,23 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
                 <input
                   type="search"
                   aria-label="Cari KPM"
-                  placeholder="Cari nama KPM atau desa"
+                  placeholder="Cari kelompok, KPM atau desa"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                 />
               )}
               {groups.map((g) => {
-                const rows = g.kpm.filter((k) => match(k.nama + " " + k.desa));
-                if (query && !rows.length) return null;
+                const rows = g.kpm.filter((k) =>
+                  match(g.nama + " " + k.nama + " " + k.desa),
+                );
+                if (query && !rows.length && !match(g.nama)) return null;
                 return (
-                  <details key={g.id} open={!!query || groups.length === 1}>
+                  <details
+                    key={g.id}
+                    open={
+                      !!query || groups.length === 1 || (!!owner && tab === 1)
+                    }
+                  >
                     <summary>
                       {g.nama} · {rows.length} KPM
                     </summary>
@@ -402,7 +586,18 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
                             <button disabled={busy}>Simpan akses</button>
                           </form>
                         </details>
-                        <P2K2 db={db} group={g} owner={owner.nama} />
+                        <button
+                          className="light"
+                          onClick={() => {
+                            choose(g.id);
+                            setTab(2);
+                            sessionStorage.setItem(key, "2");
+                            sessionStorage.setItem(key + ":group", g.id);
+                            window.scrollTo(0, 0);
+                          }}
+                        >
+                          Buka P2K2
+                        </button>
                         <details>
                           <summary>Tambah KPM</summary>
                           <form
@@ -502,8 +697,10 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
                 );
               })}
               {query &&
-                !groups.some((g) =>
-                  g.kpm.some((k) => match(k.nama + " " + k.desa)),
+                !groups.some(
+                  (g) =>
+                    match(g.nama) ||
+                    g.kpm.some((k) => match(k.nama + " " + k.desa)),
                 ) && <p>Tidak ada KPM yang cocok.</p>}
             </>
           )}

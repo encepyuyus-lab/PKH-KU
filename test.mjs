@@ -58,7 +58,10 @@ const assign = (n) =>
   ]);
 const register = () =>
   db.query("insert into pendamping(akun,nama) values ($1,'Uji')", [id(5)]);
+const dashboard = async () =>
+  (await db.query("select public.dasbor_saya() as result")).rows[0].result;
 await login(1);
+assert.equal((await dashboard()).profil.id, id(1));
 await assert.rejects(register(), { code: "42501" });
 await assert.rejects(db.query("insert into admin_pusat values(auth.uid())"), {
   code: "42501",
@@ -111,6 +114,8 @@ assert.equal(
   0,
 );
 await login(4);
+assert.equal((await dashboard()).profil, null);
+assert.equal((await dashboard()).ketua, id(1));
 assert.equal(await count("kelompok"), 1);
 assert.equal(await count("kpm"), 2);
 assert.equal(await count("pendamping"), 0);

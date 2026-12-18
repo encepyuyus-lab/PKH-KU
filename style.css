@@ -528,3 +528,48 @@ section form input {
   color: #ad2636;
   border-color: #efc0c6;
 }
+.modules,
+.entry {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+.modules {
+  margin: 0 0 18px;
+}
+.modules button {
+  flex: 1;
+  white-space: nowrap;
+  justify-content: center;
+  background: white;
+  color: #075556;
+  border: 1px solid #d5e3e3;
+}
+.modules button[aria-pressed="true"] {
+  background: #00796b;
+  color: white;
+}
+.pick {
+  width: 100%;
+  margin: 6px 0 12px;
+}
+.entry strong {
+  color: #00796b;
+}
+@media (max-width: 700px) {
+  .modules button {
+    font-size: 13px;
+    padding: 8px;
+    flex: 1 1 43%;
+  }
+  .entry {
+    align-items: start;
+    flex-direction: column;
+  }
+}
+.modules button:hover:not([aria-pressed="true"]) {
+  color: #075556;
+  background: #e5f6f2;
+}
