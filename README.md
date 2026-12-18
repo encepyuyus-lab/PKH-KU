@@ -13,3 +13,6 @@ Gunakan Node 24 dan npm ci. Salin .env.example menjadi .env.local dan isi URL se
 
 ## Batas versi uji
 Gunakan data fiktif. Pengujian PostgreSQL lokal menggunakan PGlite dan simulasi auth.uid(). Uji akun nyata sebelum penggunaan operasional. Belum ada impor, paginasi, mutasi, P2K2, komitmen, rekonsiliasi, lampiran atau cetak. Jangan pindahkan kata sandi lama. Pertahankan sistem lama hingga alur dan jumlah data per pendamping diverifikasi.
+
+## Cloudflare Workers Builds
+Hubungkan cabang main ke Worker pkh-ku. Gunakan Node 24, build command `npm run build` dan deploy command `npm run deploy`. Perintah deploy memakai Cloudflare CLI untuk menerbitkan isi dist saja. Atur VITE_SUPABASE_URL dan VITE_SUPABASE_PUBLISHABLE_KEY di variabel build sebelum build pertama. Keduanya dapat dibaca pengunjung. Jangan gunakan secret key atau service_role. Setelah penerbitan, sesuaikan Site URL di Supabase Auth.
