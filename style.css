@@ -524,3 +524,7 @@ section form input {
     break-inside: avoid;
   }
 }
+.meet button.remove {
+  color: #ad2636;
+  border-color: #efc0c6;
+}

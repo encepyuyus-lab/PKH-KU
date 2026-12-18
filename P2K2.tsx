@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 type Member = { id: string; nama: string; desa: string };
 type EventRow = {
+  dihapus?: boolean;
   id: string;
   tanggal: string;
   materi: string;
@@ -31,7 +32,7 @@ export default function P2K2({
   owner: string;
 }) {
   const [month, setMonth] = useState(today().slice(0, 7));
-  const [rows, setRows] = useState<EventRow[]>([]);
+  const [records, setRows] = useState<EventRow[]>([]);
   const [edit, setEdit] = useState<EventRow | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
@@ -63,6 +64,55 @@ export default function P2K2({
       current = false;
     };
   }, [month, group.id, reload, opened, db, group.kpm]);
+  const rows = records.filter((r) => !r.dihapus);
+  const trash = records.filter((r) => r.dihapus);
+  async function move(r: EventRow) {
+    if (busy) return;
+    const label =
+      group.nama +
+      " · " +
+      r.tanggal.split("-").reverse().join("/") +
+      " · " +
+      r.materi;
+    if (
+      !r.dihapus &&
+      !window.confirm(
+        "Hapus kegiatan dan absensinya dari laporan?\n" +
+          label +
+          "\nKegiatan bisa dipulihkan dari Sampah.",
+      )
+    )
+      return;
+    setBusy(true);
+    setNote("");
+    const { error } = await db
+      .from("p2k2")
+      .update({ dihapus: !r.dihapus })
+      .eq("kelompok_id", group.id)
+      .eq("id", r.id)
+      .eq("versi", r.versi)
+      .select("id")
+      .single();
+    setBusy(false);
+    if (error)
+      return setNote(
+        error.code === "23505"
+          ? "Tidak bisa memulihkan karena kegiatan yang sama sudah ada pada tanggal tersebut."
+          : "Perubahan gagal. Klik Perbarui dan coba lagi.",
+      );
+    setRows((prev) =>
+      prev.map((item) =>
+        item.id === r.id
+          ? { ...item, dihapus: !r.dihapus, versi: r.versi + 1 }
+          : item,
+      ),
+    );
+    setNote(
+      r.dihapus
+        ? "Kegiatan dan absensi dipulihkan."
+        : "Kegiatan dan absensi dipindahkan ke Sampah.",
+    );
+  }
   const done = rows.filter((r) => r.status === "Terlaksana");
   const members = (row: EventRow) =>
     group.kpm.filter(
@@ -212,6 +262,7 @@ export default function P2K2({
             Bulan laporan
             <input
               type="month"
+              disabled={busy}
               value={month}
               onChange={(e) => {
                 if (e.target.value) {
@@ -223,6 +274,7 @@ export default function P2K2({
           </label>
           <div className="actions">
             <button
+              disabled={busy}
               onClick={() => {
                 setNote("");
                 setEdit({
@@ -239,6 +291,7 @@ export default function P2K2({
               + Kegiatan
             </button>
             <button
+              disabled={busy}
               className="light"
               onClick={() => {
                 setNote("");
@@ -267,46 +320,81 @@ export default function P2K2({
           {!ready ? (
             !note && <p>Memuat…</p>
           ) : (
-            <div className="report">
-              <h3>Laporan P2K2 · {month}</h3>
-              <b>
-                {group.nama} · {owner}
-              </b>
-              <p>
-                {done.length} dari {rows.length} kegiatan terlaksana
-              </p>
-              {done.length > 0 && <b>{recap(done)}</b>}
-              {rows.map((r) => (
-                <section key={r.id}>
-                  <b>
-                    {r.tanggal.split("-").reverse().join("/")} · {r.status}
-                  </b>
-                  <h3>{r.materi}</h3>
-                  {r.tempat}
-                  {r.status === "Terlaksana" && (
-                    <>
-                      <p>{recap([r])}</p>
-                      {members(r).map((k) => (
-                        <div key={k.id}>
-                          {k.nama} — {r.presensi[k.id]}
-                        </div>
-                      ))}
-                    </>
-                  )}
-                  <button
-                    className="light"
-                    onClick={() => {
-                      setEdit(r);
-                      setNote("");
-                    }}
-                  >
-                    {r.status === "Terjadwal"
-                      ? "Ubah / Isi absensi"
-                      : "Ubah kegiatan"}
-                  </button>
-                </section>
-              ))}
-            </div>
+            <>
+              <h3>Riwayat kegiatan</h3>
+              <div className="report">
+                <h3>Laporan P2K2 · {month}</h3>
+                <b>
+                  {group.nama} · {owner}
+                </b>
+                <p>
+                  {done.length} dari {rows.length} kegiatan terlaksana
+                </p>
+                {done.length > 0 && <b>{recap(done)}</b>}
+                {rows.map((r) => (
+                  <section key={r.id}>
+                    <b>
+                      {r.tanggal.split("-").reverse().join("/")} · {r.status}
+                    </b>
+                    <h3>{r.materi}</h3>
+                    {r.tempat}
+                    {r.status === "Terlaksana" && (
+                      <>
+                        <p>{recap([r])}</p>
+                        {members(r).map((k) => (
+                          <div key={k.id}>
+                            {k.nama} — {r.presensi[k.id]}
+                          </div>
+                        ))}
+                      </>
+                    )}
+                    <div className="actions">
+                      <button
+                        disabled={busy}
+                        className="light"
+                        onClick={() => {
+                          setEdit(r);
+                          setNote("");
+                        }}
+                      >
+                        {r.status === "Terjadwal"
+                          ? "Ubah / Isi absensi"
+                          : "Edit"}
+                      </button>
+                      <button
+                        className="light remove"
+                        disabled={busy}
+                        onClick={() => move(r)}
+                      >
+                        Hapus
+                      </button>
+                    </div>
+                  </section>
+                ))}
+              </div>
+              {trash.length > 0 && (
+                <details>
+                  <summary>Sampah bulan ini ({trash.length})</summary>
+                  {trash.map((r) => (
+                    <section key={r.id}>
+                      <b>
+                        {r.tanggal.split("-").reverse().join("/")} · {r.materi}
+                      </b>
+                      <p>
+                        {r.tempat} · {r.status}
+                      </p>
+                      <button
+                        className="light"
+                        disabled={busy}
+                        onClick={() => move(r)}
+                      >
+                        Pulihkan
+                      </button>
+                    </section>
+                  ))}
+                </details>
+              )}
+            </>
           )}
         </>
       )}

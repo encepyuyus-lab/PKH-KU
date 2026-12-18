@@ -82,7 +82,20 @@ assert.equal(
   (await db.query("update kpm set desa='Uji' returning id")).rows.length,
   2,
 );
+await db.query("update p2k2 set dihapus=true where versi=2");
+assert.equal(await count("p2k2 where not dihapus"), 0);
+await record(1);
+await assert.rejects(db.query("update p2k2 set dihapus=false where dihapus"), {
+  code: "23505",
+});
+await db.query("update p2k2 set materi='Baru' where not dihapus");
+await db.query("update p2k2 set dihapus=false where versi=3");
+assert.equal(await count("p2k2 where not dihapus"), 2);
 await login(2);
+assert.equal(
+  (await db.query("update p2k2 set dihapus=true returning id")).rows.length,
+  0,
+);
 assert.equal(await count("p2k2"), 0);
 await assert.rejects(
   db.query(
