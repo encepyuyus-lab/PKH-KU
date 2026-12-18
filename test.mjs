@@ -88,6 +88,10 @@ const action = async (aksi, extra = {}, group = 1) =>
     ])
   ).rows[0].v;
 await action("periode", { buka: true });
+await action("periode", { buka: true, bulan: "2027-01" });
+assert.equal((await action("kalender"))["2026-12"], true);
+await action("periode", { buka: false, bulan: "2027-01" });
+assert.equal((await action("kalender"))["2027-01"], false);
 await action("periode", { jenis: "R", tahap: "4" });
 await login(4);
 await assert.rejects(action("daftar", {}, 2));

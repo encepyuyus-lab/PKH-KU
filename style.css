@@ -801,3 +801,133 @@ html {
     font-size: 9px;
   }
 }
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.switches {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+article > .panel:first-child,
+article > .panel:nth-child(2) {
+  margin-top: 22px;
+}
+.panel form label {
+  display: grid;
+  min-width: 0;
+  margin: 8px 0;
+}
+.panel form input {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 520px) {
+  .pair label {
+    font-size: 12px;
+  }
+  .pair input,
+  .pair select {
+    padding: 6px;
+    font-size: 14px;
+  }
+  .pair {
+    gap: 6px;
+  }
+  .switches button {
+    font-size: 12px;
+  }
+}
+a.drive {
+  display: inline-block;
+  padding: 8px;
+  color: #006b65;
+  text-decoration: underline;
+}
+.sheetPreview {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: #e8eeee;
+  overflow: auto;
+  padding: 12px;
+}
+.previewTools {
+  margin: auto;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  max-width: 880px;
+  padding: 8px 0;
+}
+.paper {
+  margin: auto;
+  background: white;
+  color: black;
+  width: 800px;
+  padding: 34px;
+  font: 15px/1.4 serif;
+}
+.paper .letter,
+.paper h2 {
+  text-align: center;
+  white-space: pre-line;
+}
+.paper .letter {
+  padding-bottom: 10px;
+  border-bottom: 3px double;
+}
+.paper table {
+  width: 100%;
+  border-collapse: collapse;
+  font: 13px/1.35 serif;
+}
+.paper td,
+.paper th {
+  border: 1px solid;
+  padding: 5px;
+}
+.paper td img {
+  width: 78px;
+}
+.officer {
+  text-align: center;
+  width: 42%;
+  margin: 24px 0 0 auto;
+  break-inside: avoid;
+}
+@media print {
+  body:has(.sheetPreview) > :not(.sheetPreview),
+  .previewTools,
+  .sheetPreview .drive {
+    display: none !important;
+  }
+  .sheetPreview {
+    position: static;
+    overflow: visible;
+    background: white;
+    padding: 0;
+  }
+  .paper {
+    width: 100%;
+    padding: 0;
+  }
+  .paper tr {
+    break-inside: avoid;
+  }
+  .photoPage {
+    break-before: page;
+  }
+  .photoPage img {
+    max-height: 235mm;
+    object-fit: contain;
+  }
+  @page {
+    size: A4 portrait;
+    margin: 13mm;
+  }
+}

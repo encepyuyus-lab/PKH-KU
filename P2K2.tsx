@@ -1,8 +1,16 @@
+import { Cetak } from "./Cetak";
 import { Sign, Location, proof, type Evidence } from "./Bukti";
 import { useState, useEffect } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 type Member = { id: string; nama: string; desa: string };
 type EventRow = {
+  catatan?: string;
+  riwayat?: {
+    sebelum: string;
+    sesudah: string;
+    alasan: string;
+    waktu: string;
+  }[];
   bukti?: Evidence;
   gabungan?: string[];
   mulai?: string;
@@ -178,6 +186,11 @@ export default function P2K2({
       setBusy(false);
     }
     const payload = {
+      catatan: get("catatan"),
+      alasan: !edit.id
+        ? undefined
+        : get("alasan") ||
+          (status === "Terlaksana" ? "Presensi dikonfirmasi" : ""),
       bukti,
       tanggal,
       mulai: get("mulai") || null,
@@ -191,6 +204,8 @@ export default function P2K2({
           ? Object.fromEntries(members(edit).map((k) => [k.id, get(k.id)]))
           : {},
     };
+    if (!payload.materi && status === "Terjadwal")
+      payload.materi = "Jadwal P2K2";
     if (!payload.materi || !payload.tempat)
       return setNote("Lengkapi materi dan tempat.");
     if (status === "Terlaksana" && tanggal > today())
@@ -233,7 +248,13 @@ export default function P2K2({
       <summary>P2K2 · Absensi & laporan</summary>
       {edit ? (
         <form onSubmit={submit}>
-          <h3>{edit.id ? "Ubah kegiatan" : "Kegiatan baru"}</h3>
+          <h3>
+            {edit.id
+              ? "Ubah kegiatan"
+              : edit.status === "Terjadwal"
+                ? "Jadwal P2K2"
+                : "Absensi P2K2"}
+          </h3>
           {edit.grup_lama && (
             <p>Perubahan berlaku untuk seluruh pertemuan {edit.grup_lama}.</p>
           )}
@@ -296,11 +317,35 @@ export default function P2K2({
             Materi
             <input
               name="materi"
-              required
+              list="modul"
+              required={edit.status === "Terlaksana"}
               maxLength={160}
               defaultValue={edit.materi}
             />
           </label>
+          <datalist id="modul">
+            {[
+              "Pengasuhan dan Pendidikan Anak",
+              "Pengelolaan Keuangan dan Perencanaan Usaha",
+              "Kesehatan dan Gizi",
+              "Perlindungan Anak",
+              "Kesejahteraan Sosial",
+            ].map((m) => (
+              <option value={m} key={m} />
+            ))}
+          </datalist>
+          <label>
+            Catatan pendamping
+            <input name="catatan" defaultValue={edit.catatan} />
+          </label>
+          {edit.id &&
+            !Object.keys(edit.presensi).length &&
+            edit.status !== "Terlaksana" && (
+              <label>
+                Alasan perubahan atau pembatalan
+                <input name="alasan" required pattern=".*\S.*" />
+              </label>
+            )}
           <label>
             Tempat
             <input
@@ -375,6 +420,12 @@ export default function P2K2({
                       ))}
                     </select>
                   </label>
+                  <input
+                    placeholder="Keterangan"
+                    aria-label={"Keterangan " + k.nama}
+                    name={"ket_" + k.id}
+                    defaultValue={edit.bukti?.catatan?.[k.id]}
+                  />
                   {attendance[k.id] === "Hadir" && (
                     <Sign
                       name={k.nama}
@@ -441,7 +492,26 @@ export default function P2K2({
                 });
               }}
             >
-              + Kegiatan
+              + Jadwal P2K2
+            </button>
+            <button
+              disabled={busy}
+              onClick={() => {
+                setNote("");
+                sign({});
+                attend({});
+                setEdit({
+                  id: "",
+                  tanggal: today().startsWith(month) ? today() : month + "-01",
+                  materi: "",
+                  tempat: "",
+                  status: "Terlaksana",
+                  versi: 0,
+                  presensi: {},
+                });
+              }}
+            >
+              + Absensi P2K2
             </button>
             <button
               disabled={busy}
@@ -510,6 +580,23 @@ export default function P2K2({
                     ]
                       .filter(Boolean)
                       .join(" · ")}
+                    {r.catatan && <p>Catatan · {r.catatan}</p>}
+                    {!!r.riwayat?.length && (
+                      <details>
+                        <summary>
+                          Riwayat perubahan ({r.riwayat.length})
+                        </summary>
+                        {r.riwayat.map((h, i) => (
+                          <p key={i}>
+                            <b>{h.waktu}</b>
+                            <br />
+                            {h.sebelum} → {h.sesudah}
+                            <br />
+                            {h.alasan}
+                          </p>
+                        ))}
+                      </details>
+                    )}
                     {r.status === "Terlaksana" && (
                       <>
                         <p>{recap([r])}</p>
@@ -563,6 +650,14 @@ export default function P2K2({
                       </p>
                     )}
                     <div className="actions">
+                      {r.status === "Terlaksana" && (
+                        <Cetak
+                          db={db}
+                          r={r}
+                          group={group.nama}
+                          members={members(r)}
+                        />
+                      )}
                       <button
                         className="light"
                         onClick={(e) => {

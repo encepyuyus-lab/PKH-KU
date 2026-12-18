@@ -1,6 +1,7 @@
 import { useState, useRef } from "react";
 import { compress } from "./Layanan";
 export type Evidence = {
+  catatan?: Record<string, string>;
   foto?: string;
   asli?: string;
   kop?: string;
@@ -146,6 +147,11 @@ export async function proof(
     foto = canvas.toDataURL("image/jpeg", 0.75);
   }
   return {
+    catatan: Object.fromEntries(
+      [...data.entries()]
+        .filter(([k, v]) => k.startsWith("ket_") && String(v).trim())
+        .map(([k, v]) => [k.slice(4), String(v).trim()]),
+    ),
     asli,
     foto,
     paraf: Object.fromEntries(

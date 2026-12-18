@@ -1,7 +1,8 @@
+import { Drive } from "./Cetak";
 import { useEffect, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 type Member = { id: string; nama: string; desa: string; bantuan: string };
-type Group = {
+export type Group = {
   trash?: { id: string; nama: string }[];
   id: string;
   nama: string;
@@ -74,6 +75,7 @@ export default function Layanan({
   tab,
   refresh,
   create,
+  initialKid,
   initialMonth,
 }: {
   db: SupabaseClient;
@@ -83,30 +85,58 @@ export default function Layanan({
   tab: number;
   refresh: () => void;
   create: boolean;
+  initialKid?: string;
   initialMonth: string;
 }) {
   const [bulan, month] = useState(initialMonth || now());
   const [details, detail] = useState<Record<string, Info>>({});
   const [rows, list] = useState<Report[]>([]);
   const [schedule, setSchedule] = useState<Schedule[]>([]);
-  const [aktif, active] = useState("");
+  const [calendar, active] = useState<Record<string, boolean>>({});
+  const [messages, show] = useState<
+    Record<string, { waktu: string; pesan: string }[]>
+  >({});
   const [tahap, stage] = useState("");
   const [query, search] = useState("");
   const [status, filter] = useState("");
-  const [kid, select] = useState(create ? "baru" : "");
+  const [kid, select] = useState(initialKid || (create ? "baru" : ""));
   const [version, reload] = useState(0);
   const [pending, wait] = useState(false);
   const [ready, loaded] = useState(false);
   const [note, notify] = useState("");
+  const [links, link] = useState<Record<string, string[]>>({});
+  useEffect(() => {
+    let live = true;
+    void db.rpc("bukti_lama", { grup: g.id }).then((r) => {
+      if (live) link(r.data || {});
+    });
+    return () => {
+      live = false;
+    };
+  }, [db, g.id]);
   const [photo, view] = useState("");
   const jenis = tab === 3 ? "K" : "R";
   const commit = jenis === "K";
-  const open = commit ? aktif === bulan : !!tahap;
+  const open = commit ? !!calendar[bulan] : !!tahap;
   const member = g.kpm.find((m) => m.id === kid);
   const info = details[kid] || {};
   const ledger = commit
     ? rows
     : rows.filter((r) => !tahap || r.bagian === tahap);
+  // Laporan diurutkan dari perubahan terbaru oleh layanan.
+  const latest = new Map<string, Report>();
+  if (tab === 4) {
+    for (const r of ledger) {
+      if (!latest.has(r.kid) && g.kpm.some((m) => m.id === r.kid))
+        latest.set(r.kid, r);
+    }
+  }
+  const total = (field: string) =>
+    [...latest.values()].reduce((sum, r) => {
+      const value = Number(r.data[field]);
+      return sum + (Number.isFinite(value) ? value : 0);
+    }, 0);
+  const rupiah = (value: number) => "Rp " + value.toLocaleString("id-ID");
   const recorded = new Set(ledger.map((r) => r.kid));
   const completed = new Set(
     g.kpm
@@ -169,7 +199,9 @@ export default function Layanan({
         if (tab === 2) setSchedule(result || []);
         else if (result) {
           list(result.rows);
-          active(result.aktif || "");
+          active(
+            result.kalender || (result.aktif ? { [result.aktif]: true } : {}),
+          );
           stage(result.tahap || "");
         }
         loaded(true);
@@ -190,14 +222,22 @@ export default function Layanan({
         ? await compress(new FormData(form).get("foto") as File)
         : null;
       const result = await api(aksi, { ...params, foto });
+      if (aksi === "pesan") {
+        show((old) => ({
+          ...old,
+          [(params as { id: string }).id]: result || [],
+        }));
+        return;
+      }
       if (aksi.startsWith("foto")) {
         if (result) view(result);
         else notify("Foto belum tersedia.");
         return;
       }
+      show({});
       notify("Perubahan tersimpan.");
       if (tab === 1) {
-        select("");
+        select(initialKid || "");
         refresh();
       } else reload((n) => n + 1);
     } catch (e) {
@@ -295,7 +335,7 @@ export default function Layanan({
     <div className="service">
       {tab !== 1 && (
         <label>
-          Periode
+          {commit ? "Periode komitmen" : "Periode pencairan"}
           <input
             type="month"
             disabled={pending}
@@ -304,7 +344,7 @@ export default function Layanan({
               if (e.target.value) {
                 month(e.target.value);
                 notify("");
-                select("");
+                select(initialKid || "");
                 filter("");
               }
             }}
@@ -341,10 +381,40 @@ export default function Layanan({
         <>
           {tab !== 1 && (
             <>
+              {commit && (
+                <details open={owner && !initialKid}>
+                  <summary>
+                    Daftar periode ·{" "}
+                    {Object.values(calendar).filter(Boolean).length} terbuka
+                  </summary>
+                  {Object.keys(calendar)
+                    .sort()
+                    .reverse()
+                    .map((m) => (
+                      <button
+                        key={m}
+                        className="personRow light"
+                        disabled={pending}
+                        onClick={() => {
+                          month(m);
+                          select(initialKid || "");
+                          filter("");
+                          notify("");
+                        }}
+                      >
+                        {m}
+                        <small>{calendar[m] ? "Terbuka" : "Ditutup"}</small>
+                      </button>
+                    ))}
+                </details>
+              )}
               <section className="period">
                 <b>
                   {commit
-                    ? "Periode aktif · " + (aktif || "Ditutup")
+                    ? "Periode " +
+                      bulan +
+                      " · " +
+                      (open ? "Terbuka" : "Ditutup")
                     : "Tahap aktif " +
                       bulan.slice(0, 4) +
                       " · " +
@@ -363,7 +433,11 @@ export default function Layanan({
                         ) && run("periode", { buka: !open })
                       }
                     >
-                      {open ? "Tutup periode" : "Aktifkan periode"}
+                      {open
+                        ? "Tutup periode"
+                        : calendar[bulan] === false
+                          ? "Buka kembali"
+                          : "Tambah & aktifkan periode"}
                     </button>
                   ) : (
                     <select
@@ -390,6 +464,32 @@ export default function Layanan({
                   {g.kpm.filter((m) => completed.has(m.id)).length} dari{" "}
                   {g.kpm.length} KPM lengkap · {ledger.length} laporan
                 </p>
+                {tab === 4 && (
+                  <div>
+                    <b>
+                      Rekap {g.nama} · {bulan} ·{" "}
+                      {tahap ? "Tahap " + tahap : "Semua tahap"}
+                    </b>
+                    <p>
+                      PKH {rupiah(total("pkh"))} · BPNT {rupiah(total("bpnt"))}
+                    </p>
+                    <strong>
+                      Total dilaporkan {rupiah(total("pkh") + total("bpnt"))}
+                    </strong>
+                    <p>
+                      {g.kpm.length - latest.size} KPM belum melapor ·{" "}
+                      {
+                        [...latest.values()].filter(
+                          (r) => r.status === "Koreksi",
+                        ).length
+                      }{" "}
+                      perlu koreksi
+                    </p>
+                    <small>
+                      Laporan terbaru per KPM, termasuk yang belum disetujui.
+                    </small>
+                  </div>
+                )}
                 <progress
                   max={g.kpm.length || 1}
                   value={g.kpm.filter((m) => completed.has(m.id)).length}
@@ -401,52 +501,59 @@ export default function Layanan({
                   atau tahap.
                 </p>
               )}
-              <select
-                aria-label="Filter laporan"
-                onChange={(e) => {
-                  filter(e.target.value);
-                  select("");
-                }}
-                value={status}
-              >
-                <option value="">Semua status</option>
-                <option>Sudah</option>
-                {commit && <option>Belum lengkap</option>}
-                <option>Belum</option>
-                <option>Koreksi</option>
-              </select>
+              {!initialKid && (
+                <select
+                  aria-label="Filter laporan"
+                  onChange={(e) => {
+                    filter(e.target.value);
+                    select(initialKid || "");
+                  }}
+                  value={status}
+                >
+                  <option value="">Semua status</option>
+                  <option>Sudah</option>
+                  {commit && <option>Belum lengkap</option>}
+                  <option>Belum</option>
+                  <option>Koreksi</option>
+                </select>
+              )}
             </>
           )}
-          <label>
-            Cari KPM
-            <input
-              type="search"
-              placeholder="Nama, NIK, bantuan atau desa"
-              value={query}
-              onChange={(e) => {
-                search(e.target.value);
-                select("");
-              }}
-            />
-          </label>
-          <label>
-            Pilih KPM · {visible.length} orang
-            <select
-              value={kid}
-              onChange={(e) => {
-                select(e.target.value);
-                notify("");
-              }}
-            >
-              <option value="">Pilih anggota kelompok</option>
-              {visible.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.nama} · {m.desa}
-                  {tab !== 1 ? " · " + state(m.id) : ""}
-                </option>
-              ))}
-            </select>
-          </label>
+          {!initialKid && (
+            <>
+              {" "}
+              <label>
+                Cari KPM
+                <input
+                  type="search"
+                  placeholder="Nama, NIK, bantuan atau desa"
+                  value={query}
+                  onChange={(e) => {
+                    search(e.target.value);
+                    select(initialKid || "");
+                  }}
+                />
+              </label>
+              <label>
+                Pilih KPM · {visible.length} orang
+                <select
+                  value={kid}
+                  onChange={(e) => {
+                    select(e.target.value);
+                    notify("");
+                  }}
+                >
+                  <option value="">Pilih anggota kelompok</option>
+                  {visible.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.nama} · {m.desa}
+                      {tab !== 1 ? " · " + state(m.id) : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
+          )}{" "}
           {tab === 1 && (
             <>
               {!!g.trash?.length && (
@@ -463,14 +570,16 @@ export default function Layanan({
                   ))}
                 </details>
               )}
-              <button
-                onClick={() => {
-                  select("baru");
-                  notify("");
-                }}
-              >
-                + Input Data KPM
-              </button>
+              {!initialKid && (
+                <button
+                  onClick={() => {
+                    select("baru");
+                    notify("");
+                  }}
+                >
+                  + Input Data KPM
+                </button>
+              )}
               {(member || kid === "baru") && (
                 <section key={kid}>
                   <h3>{member ? "Edit KPM" : "Input KPM"}</h3>
@@ -560,6 +669,7 @@ export default function Layanan({
                     <Photo required={!member} />
                     <button disabled={pending}>Simpan KPM</button>
                   </form>
+                  <Drive ids={links[kid]} label="Foto identitas lama" />
                   {info.adaFoto && (
                     <button
                       className="light"
@@ -649,6 +759,24 @@ export default function Layanan({
                         (r.data.tgl_bpnt || "")}
                   </p>
                   {r.pesan && <p>Pesan pendamping · {r.pesan}</p>}
+                  <button
+                    type="button"
+                    className="light"
+                    onClick={() => run("pesan", { id: r.id })}
+                  >
+                    Riwayat pesan
+                  </button>
+                  {messages[r.id] &&
+                    (messages[r.id].length ? (
+                      messages[r.id].map((m, i) => (
+                        <p key={i}>
+                          {m.waktu} · {m.pesan}
+                        </p>
+                      ))
+                    ) : (
+                      <p>Belum ada pesan.</p>
+                    ))}
+                  <Drive ids={links[r.id]} />
                   {r.foto && (
                     <button
                       className="light"

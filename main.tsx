@@ -1,3 +1,4 @@
+import Direktori from "./Direktori";
 import Beranda from "./Beranda";
 import Layanan from "./Layanan";
 import P2K2 from "./P2K2";
@@ -38,6 +39,8 @@ type Person = { id: string; nama: string; aktif: boolean; akun: string };
 type Group = {
   id: string;
   nama: string;
+  nama_ketua: string;
+  alamat: string;
   ketua: string | null;
   pendamping_id: string;
   trash?: { id: string; nama: string }[];
@@ -47,9 +50,9 @@ const uuid =
   "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
 const menu = [
   ["Kelompok", House],
-  ["Data KPM", Users],
+  ["Daftar KPM", Users],
   ["P2K2 & Absensi", CalendarDays],
-  ["Komitmen", ClipboardCheck],
+  ["Periode & Komitmen", ClipboardCheck],
   ["Rekonsiliasi", Wallet],
   ["Dashboard", House],
   ["Input Data KPM", Plus],
@@ -148,7 +151,9 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
     change(v);
     sessionStorage.setItem(key + ":period", v);
   }
+  const [start, fromGroup] = useState("");
   function go(n: number, group?: string) {
+    fromGroup(n === 1 ? group || "" : "");
     if (group) {
       choose(group);
       sessionStorage.setItem(key + ":group", group);
@@ -173,7 +178,7 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
     const scope = db
       .from("kelompok")
       .select(
-        "id,nama,ketua,pendamping_id,kpm(id,nama,desa,bantuan,diarsipkan)",
+        "id,nama,alamat,nama_ketua,ketua,pendamping_id,kpm(id,nama,desa,bantuan,diarsipkan)",
       )
       .order("nama");
     const g =
@@ -247,22 +252,24 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
         </nav>
       </header>
       <article>
-        <div className="hero">
-          <small>PROGRAM KELUARGA HARAPAN</small>
-          <h1>{title}</h1>
-          <span>
-            {admin
-              ? "Kelola akun dan akses pendamping."
-              : owner
-                ? owner.nama
-                : groups.length
-                  ? groups[0].nama
-                  : "Informasi akun Anda"}
-          </span>
-        </div>
+        {(admin || tab === 5 || (!leader && !owner)) && (
+          <div className="hero">
+            <small>PROGRAM KELUARGA HARAPAN</small>
+            <h1>{title}</h1>
+            <span>
+              {admin
+                ? "Kelola akun dan akses pendamping."
+                : owner
+                  ? owner.nama
+                  : groups.length
+                    ? groups[0].nama
+                    : "Informasi akun Anda"}
+            </span>
+          </div>
+        )}
         {(owner || leader) && !admin && (
           <>
-            {owner && (
+            {owner && tab === 5 && (
               <div className="stats">
                 <div>
                   <House />
@@ -518,8 +525,20 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
               refresh={() => void refresh("Profil tersimpan.")}
             />
           )}
+          {(owner || leader) && tab === 1 && groups.length > 0 && (
+            <Direktori
+              key={revision + start}
+              db={db}
+              groups={groups}
+              owner={!!owner}
+              period={period}
+              start={start}
+              refresh={() => void refresh("Perubahan tersimpan.")}
+            />
+          )}
           {(owner || leader) &&
             !admin &&
+            (tab !== 1 || !groups.length) &&
             tab !== 5 &&
             tab >= 1 &&
             (current ? (
@@ -631,6 +650,54 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
                     </summary>
                     {owner?.id === g.pendamping_id && (
                       <>
+                        <p>
+                          {g.alamat} · Ketua {g.nama_ketua || "belum diisi"}
+                        </p>
+                        <details>
+                          <summary>Edit kelompok</summary>
+                          <form
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              const f = new FormData(e.currentTarget);
+                              const data = Object.fromEntries(
+                                ["nama", "alamat", "nama_ketua"].map((k) => [
+                                  k,
+                                  String(f.get(k)).trim(),
+                                ]),
+                              );
+                              void save(
+                                db
+                                  .from("kelompok")
+                                  .update(data)
+                                  .eq("id", g.id)
+                                  .select("id")
+                                  .single(),
+                              );
+                            }}
+                          >
+                            <label>
+                              Nama kelompok
+                              <input
+                                name="nama"
+                                required
+                                maxLength={120}
+                                defaultValue={g.nama}
+                              />
+                            </label>
+                            <label>
+                              Alamat
+                              <input name="alamat" defaultValue={g.alamat} />
+                            </label>
+                            <label>
+                              Nama ketua
+                              <input
+                                name="nama_ketua"
+                                defaultValue={g.nama_ketua}
+                              />
+                            </label>
+                            <button disabled={busy}>Simpan kelompok</button>
+                          </form>
+                        </details>
                         <details>
                           <summary>
                             Ketua kelompok ·{" "}
@@ -693,6 +760,7 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
                           className="light"
                           onClick={() => {
                             choose(g.id);
+                            fromGroup(g.id);
                             setTab(1);
                             sessionStorage.setItem(key, "1");
                             sessionStorage.setItem(key + ":group", g.id);

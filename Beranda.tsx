@@ -1,3 +1,4 @@
+import Sandi from "./Sandi";
 import { useEffect, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { compress } from "./Layanan";
@@ -58,6 +59,7 @@ export default function Beranda({
   const total = data.grup.reduce((a, g) => a + g.total, 0);
   return (
     <div className="service">
+      <Sandi db={db} />
       <details>
         <summary>
           Profil {owner ? "Pendamping" : "Ketua Kelompok"} ·{" "}
