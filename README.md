@@ -1,8 +1,15 @@
 # PKH-KU
 Aplikasi PKH-KU berbagai akun pendamping
 
+## Menjalankan versi uji
+Gunakan Node 24 dan npm ci. Salin .env.example menjadi .env.local dan isi URL serta publishable key Supabase. Jangan gunakan service role. Jalankan npm test, npm run build dan npm run dev. Untuk proyek baru saja, terapkan berkas SQL di supabase/migrations secara berurutan. Jangan jalankan ulang migrasi yang sudah tercatat.
 
-## PKH-KU · Migrasi awal Tahap 23
-Gunakan proyek Supabase kosong khusus uji. Jalankan setiap migrasi SQL dalam supabase/migrations sesuai urutan nama sekali melalui SQL Editor. Buat akun email uji di Auth dan tambahkan profil pendamping melalui Table Editor dengan akun berisi UUID pengguna. Salin .env.example menjadi .env.local dan isi URL dan publishable key proyek. Jangan pakai service role. Jalankan npm ci, npm test, npm run build dan npm run dev dengan Node 24.
+## Pengaturan akses
+1. Atur Site URL Auth sesuai alamat aplikasi uji dan pastikan pendaftaran email serta konfirmasi email diaktifkan. Daftar, verifikasi email, kemudian masuk. Sesi berakhir saat halaman dimuat ulang.
+2. Pemilik proyek memilih Admin Pusat pertama. Verifikasi identitas dan email di Authentication → Users. Di Table Editor → admin_pusat tambahkan satu baris dengan akun diisi UUID pengguna yang sudah diverifikasi. Jangan memberikan peran otomatis kepada pendaftar pertama.
+3. Pengguna tanpa tugas melihat ID akun sendiri. Sampaikan ID secara pribadi. Periksa identitas dan ID sebelum memberi akses. Admin Pusat mendaftarkan pendamping dan mengaktifkan atau menonaktifkan profil. Peran admin saja tidak memberi akses baca KPM.
+4. Pendamping dapat menambah kelompok dan KPM. Buka kelompok untuk memasukkan ID ketua. Mengganti ID memindahkan akses dan mengosongkannya melepas akses. Satu akun ketua hanya bisa ditautkan ke satu kelompok. Gunakan akun terpisah untuk tiap peran.
+5. Ketua hanya membaca kelompoknya. Menonaktifkan profil pendamping memblokir permintaan data baru dari pendamping dan ketua bawahannya. Data yang sudah tampil dapat tetap terlihat hingga pemuatan ulang. Penonaktifan profil tidak menghapus akun Auth.
 
-Login email sementara menggantikan nama pengguna untuk pengujian. Sesi berakhir saat halaman dimuat ulang. Uji dua akun dan periksa pembatasan data sebelum memakai data nyata. Uji lokal memakai PGlite dan simulasi auth.uid(). Belum ada impor, paginasi, akses ketua/admin, mutasi, P2K2, komitmen, rekonsiliasi, lampiran atau cetak. Jangan pindahkan kata sandi lama. Pertahankan sistem lama hingga semua alur lolos uji dan jumlah data direkonsiliasi per pendamping.
+## Batas versi uji
+Gunakan data fiktif. Pengujian PostgreSQL lokal menggunakan PGlite dan simulasi auth.uid(). Uji akun nyata sebelum penggunaan operasional. Belum ada impor, paginasi, mutasi, P2K2, komitmen, rekonsiliasi, lampiran atau cetak. Jangan pindahkan kata sandi lama. Pertahankan sistem lama hingga alur dan jumlah data per pendamping diverifikasi.
