@@ -62,12 +62,65 @@ const dashboard = async () =>
   (await db.query("select public.dasbor_saya() as result")).rows[0].result;
 await login(1);
 assert.equal((await dashboard()).profil.id, id(1));
+assert.equal(
+  (await db.query("select public.beranda('2026-12') b")).rows[0].b.grup.length,
+  2,
+);
+await assert.rejects(
+  db.query(
+    "insert into p2k2(kelompok_id,tanggal,materi,tempat,status,gabungan) values ($1,current_date,'Gabungan','Balai','Terjadwal',array[$1,$2]::uuid[])",
+    [id(1), id(2)],
+  ),
+);
 await assert.rejects(register(), { code: "42501" });
 await assert.rejects(db.query("insert into admin_pusat values(auth.uid())"), {
   code: "42501",
 });
 assert.equal((await assign(2)).rows.length, 0);
 assert.equal((await assign(1)).rows.length, 1);
+const kid = (await db.query("select id from kpm limit 1")).rows[0].id;
+const action = async (aksi, extra = {}, group = 1) =>
+  (
+    await db.query("select public.layanan($1,$2,$3) v", [
+      id(group),
+      aksi,
+      JSON.stringify({ bulan: "2026-12", jenis: "K", ...extra }),
+    ])
+  ).rows[0].v;
+await action("periode", { buka: true });
+await action("periode", { jenis: "R", tahap: "4" });
+await login(4);
+await assert.rejects(action("daftar", {}, 2));
+await assert.rejects(action("periode", { buka: true }));
+const foto = "data:image/jpeg;base64,/9j/AA==";
+const input = {
+  kid,
+  foto,
+  bagian: "Non-Komponen",
+  data: { hasil: "Memenuhi" },
+};
+await action("kirim", input);
+await assert.rejects(action("kirim", input));
+await action("kirim", {
+  kid,
+  foto,
+  jenis: "R",
+  bagian: "4",
+  data: { pkh: 50000, bpnt: 0 },
+});
+let report = (await action("daftar")).rows[0];
+assert.equal(await action("foto", { id: report.id }), foto);
+const review = { id: report.id, versi: 1, status: "Koreksi", pesan: "Cek" };
+await assert.rejects(action("tinjau", review));
+await login(1);
+await action("tinjau", review);
+await login(4);
+await action("kirim", { ...input, id: report.id, versi: 2 });
+await login(1);
+await action("tinjau", { ...review, versi: 3, status: "Disetujui" });
+await login(4);
+await assert.rejects(action("kirim", { ...input, id: report.id, versi: 4 }));
+await login(1);
 const record = (group) =>
   db.query(
     "insert into p2k2(kelompok_id,tanggal,materi,tempat,status,presensi) select $1,current_date,'Materi','Balai','Terlaksana',jsonb_object_agg(id,'Hadir') from kpm",
@@ -94,6 +147,36 @@ await assert.rejects(db.query("update p2k2 set dihapus=false where dihapus"), {
 await db.query("update p2k2 set materi='Baru' where not dihapus");
 await db.query("update p2k2 set dihapus=false where versi=3");
 assert.equal(await count("p2k2 where not dihapus"), 2);
+await db.query(
+  "insert into p2k2(kelompok_id,tanggal,materi,tempat,status,gabungan,presensi) select $1,current_date,'Gabungan','Balai','Terlaksana',array(select id from kelompok),jsonb_object_agg(id,'Hadir') from kpm",
+  [id(1)],
+);
+assert.equal(
+  (
+    await db.query(
+      "select jsonb_array_length(peserta_lama) n from p2k2 where materi='Gabungan'",
+    )
+  ).rows[0].n,
+  2,
+);
+await action("kpm", {
+  foto,
+  data: {
+    nama: "Tes",
+    nik: "0000000000000000",
+    komponen: "SD",
+    desa: "Uji",
+    bantuan: "PKH",
+  },
+});
+const extra = (await db.query("select id from kpm where nama='Tes'")).rows[0]
+  .id;
+await action("hapus_kpm", { kid: extra });
+await action("pulihkan", { kid: extra });
+const dest = (await db.query("select id from kelompok where id<>$1", [id(1)]))
+  .rows[0].id;
+await action("mutasi", { kid: extra, tujuan: dest, alasan: "Pindah" });
+await assert.rejects(action("foto_kpm", { kid: extra }));
 await login(2);
 assert.equal(
   (await db.query("update p2k2 set dihapus=true returning id")).rows.length,

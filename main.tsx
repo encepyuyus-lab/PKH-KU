@@ -1,3 +1,5 @@
+import Beranda from "./Beranda";
+import Layanan from "./Layanan";
 import P2K2 from "./P2K2";
 import "@fontsource-variable/plus-jakarta-sans/index.css";
 import {
@@ -38,6 +40,7 @@ type Group = {
   nama: string;
   ketua: string | null;
   pendamping_id: string;
+  trash?: { id: string; nama: string }[];
   kpm: { id: string; nama: string; desa: string; bantuan: string }[];
 };
 const uuid =
@@ -48,6 +51,8 @@ const menu = [
   ["P2K2 & Absensi", CalendarDays],
   ["Komitmen", ClipboardCheck],
   ["Rekonsiliasi", Wallet],
+  ["Dashboard", House],
+  ["Input Data KPM", Plus],
 ] as const;
 type Entry = {
   nama: string;
@@ -123,13 +128,37 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
   const [query, setQuery] = useState("");
   const [owner, setOwner] = useState<{ id: string; nama: string } | null>(null);
   const [meetings, setMeetings] = useState(0);
-  const key = "menu:" + uid;
-  const [tab, setTab] = useState(
-    () => Number(sessionStorage.getItem(key)) || 0,
+  const key = "halaman:" + uid;
+  const [savedTab, setTab] = useState(() =>
+    Number(sessionStorage.getItem(key) ?? 5),
   );
   const [selected, choose] = useState(
     () => sessionStorage.getItem(key + ":group") || "",
   );
+  const leader = !owner && !admin && groups.length === 1;
+  const tab = leader && savedTab === 0 ? 1 : menu[savedTab] ? savedTab : 0;
+  const [period, change] = useState(
+    () =>
+      sessionStorage.getItem(key + ":period") ||
+      new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Jakarta" })
+        .format(new Date())
+        .slice(0, 7),
+  );
+  function changePeriod(v: string) {
+    change(v);
+    sessionStorage.setItem(key + ":period", v);
+  }
+  function go(n: number, group?: string) {
+    if (group) {
+      choose(group);
+      sessionStorage.setItem(key + ":group", group);
+    }
+    setTab(n);
+    setQuery("");
+    setMessage("");
+    sessionStorage.setItem(key, String(n));
+    window.scrollTo(0, 0);
+  }
   const current = groups.find((g) => g.id === selected) ?? groups[0];
   const [revision, bump] = useState(0);
   async function refresh(note = "") {
@@ -143,7 +172,9 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
       : { data: [], error: null };
     const scope = db
       .from("kelompok")
-      .select("id,nama,ketua,pendamping_id,kpm(id,nama,desa,bantuan)")
+      .select(
+        "id,nama,ketua,pendamping_id,kpm(id,nama,desa,bantuan,diarsipkan)",
+      )
       .order("nama");
     const g =
       isAdmin || (!profile && !info?.ketua)
@@ -156,7 +187,15 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
     setOwner(failed ? null : (profile ?? null));
     setMeetings(info?.kegiatan ?? 0);
     setPeople(failed ? [] : (p.data ?? []));
-    setGroups(failed ? [] : (g.data ?? []));
+    setGroups(
+      failed
+        ? []
+        : (g.data ?? []).map((g) => ({
+            ...g,
+            trash: g.kpm.filter((k) => k.diarsipkan),
+            kpm: g.kpm.filter((k) => !k.diarsipkan),
+          })),
+    );
     bump((n) => n + 1);
     setMessage(failed ? "Gagal memuat data. Coba muat ulang." : note);
     setBusy(false);
@@ -221,44 +260,69 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
                   : "Informasi akun Anda"}
           </span>
         </div>
-        {owner && !admin && (
+        {(owner || leader) && !admin && (
           <>
-            <div className="stats">
-              <div>
-                <House />
-                <span>
-                  Kelompok<b>{groups.length}</b>
-                </span>
+            {owner && (
+              <div className="stats">
+                <div>
+                  <House />
+                  <span>
+                    Kelompok<b>{groups.length}</b>
+                  </span>
+                </div>
+                <div>
+                  <Users />
+                  <span>
+                    Total KPM
+                    <b>{groups.reduce((n, g) => n + g.kpm.length, 0)}</b>
+                  </span>
+                </div>
+                <div>
+                  <CalendarDays />
+                  <span>
+                    P2K2 terlaksana<b>{meetings}</b>
+                  </span>
+                </div>
               </div>
-              <div>
-                <Users />
-                <span>
-                  Total KPM<b>{groups.reduce((n, g) => n + g.kpm.length, 0)}</b>
-                </span>
-              </div>
-              <div>
-                <CalendarDays />
-                <span>
-                  P2K2 terlaksana<b>{meetings}</b>
-                </span>
-              </div>
-            </div>
-            <div className="modules" role="group" aria-label="Menu pendamping">
-              {menu.map(([label, Icon], i) => (
-                <button
-                  key={label}
-                  aria-pressed={tab === i}
-                  onClick={() => {
-                    setTab(i);
-                    setQuery("");
-                    setMessage("");
-                    sessionStorage.setItem(key, String(i));
-                  }}
-                >
-                  <Icon />
-                  {label}
-                </button>
-              ))}
+            )}
+            <div
+              className="modules dock"
+              role="group"
+              aria-label={owner ? "Menu pendamping" : "Menu ketua"}
+            >
+              {(owner ? [5, 1, 0, 3, 2, 4] : [5, 6, 1, 3, 4]).map((i) => {
+                const Icon = menu[i][1];
+                const label = (
+                  owner
+                    ? [
+                        "Kelompok",
+                        "Daftar KPM",
+                        "Presensi P2K2",
+                        "Periode",
+                        "Rekap Pencairan",
+                        "Dashboard",
+                      ]
+                    : [
+                        "",
+                        "Daftar KPM",
+                        "",
+                        "Input Komitmen",
+                        "Pencairan",
+                        "Dashboard",
+                        "Input Data KPM",
+                      ]
+                )[i];
+                return (
+                  <button
+                    key={i}
+                    aria-pressed={tab === i}
+                    onClick={() => go(i)}
+                  >
+                    <Icon />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
             </div>
           </>
         )}
@@ -294,7 +358,7 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
                     ? "Daftar kelompok"
                     : menu[tab][0]
                   : groups.length
-                    ? "Anggota kelompok"
+                    ? menu[tab][0] + " · " + groups[0].kpm.length + " KPM"
                     : "Status akses"}
             </h2>
             <button className="light" disabled={busy} onClick={() => refresh()}>
@@ -443,9 +507,21 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
               ))}
             </>
           )}
-          {owner &&
+          {(owner || leader) && tab === 5 && (
+            <Beranda
+              key={revision}
+              period={period}
+              change={changePeriod}
+              db={db}
+              owner={!!owner}
+              go={go}
+              refresh={() => void refresh("Profil tersimpan.")}
+            />
+          )}
+          {(owner || leader) &&
             !admin &&
-            tab >= 2 &&
+            tab !== 5 &&
+            tab >= 1 &&
             (current ? (
               <>
                 <label>
@@ -465,9 +541,11 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
                     ))}
                   </select>
                 </label>
-                {tab === 2 ? (
+                {tab === 2 && owner ? (
                   <P2K2
                     key={current.id}
+                    groups={groups}
+                    initialMonth={period}
                     expanded
                     db={db}
                     owner={owner.nama}
@@ -475,17 +553,35 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
                     changed={() => void refresh()}
                   />
                 ) : (
-                  <Archive
-                    key={tab + current.id + revision}
-                    group={current.id}
-                    tab={tab}
-                  />
+                  <>
+                    <Layanan
+                      key={tab + current.id + revision}
+                      db={db}
+                      g={current}
+                      groups={groups}
+                      owner={!!owner}
+                      tab={tab === 6 ? 1 : tab}
+                      create={tab === 6}
+                      initialMonth={period}
+                      refresh={() => void refresh("Perubahan tersimpan.")}
+                    />
+                    {owner && tab >= 3 && (
+                      <details>
+                        <summary>Arsip lama seluruh periode</summary>
+                        <Archive
+                          key={tab + current.id + revision}
+                          group={current.id}
+                          tab={tab}
+                        />
+                      </details>
+                    )}
+                  </>
                 )}
               </>
             ) : (
               <p>Tambahkan kelompok terlebih dahulu.</p>
             ))}
-          {!admin && (!owner || tab < 2) && (
+          {!admin && owner && tab === 0 && (
             <>
               {owner && tab === 0 && (
                 <>
@@ -529,12 +625,7 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
                 );
                 if (query && !rows.length && !match(g.nama)) return null;
                 return (
-                  <details
-                    key={g.id}
-                    open={
-                      !!query || groups.length === 1 || (!!owner && tab === 1)
-                    }
-                  >
+                  <details key={g.id} open={!!query || groups.length === 1}>
                     <summary>
                       {g.nama} · {rows.length} KPM
                     </summary>
@@ -555,7 +646,7 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
                               if (
                                 confirm(
                                   ketua
-                                    ? "Berikan akses baca " +
+                                    ? "Berikan akses ketua untuk mengelola data dan laporan " +
                                         g.nama +
                                         " kepada " +
                                         ketua +
@@ -598,42 +689,18 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
                         >
                           Buka P2K2
                         </button>
-                        <details>
-                          <summary>Tambah KPM</summary>
-                          <form
-                            onSubmit={(e) => {
-                              e.preventDefault();
-                              const form = e.currentTarget,
-                                data = new FormData(form);
-                              const field = (name: string) =>
-                                String(data.get(name) ?? "").trim();
-                              if (field("nama"))
-                                void save(
-                                  db.from("kpm").insert({
-                                    kelompok_id: g.id,
-                                    nama: field("nama"),
-                                    desa: field("desa"),
-                                    bantuan: field("bantuan"),
-                                  }),
-                                  form,
-                                );
-                            }}
-                          >
-                            <label>
-                              Nama KPM
-                              <input required maxLength={150} name="nama" />
-                            </label>
-                            <label>
-                              Desa
-                              <input name="desa" />
-                            </label>
-                            <label>
-                              Jenis bantuan
-                              <input name="bantuan" />
-                            </label>
-                            <button disabled={busy}>Simpan KPM</button>
-                          </form>
-                        </details>
+                        <button
+                          className="light"
+                          onClick={() => {
+                            choose(g.id);
+                            setTab(1);
+                            sessionStorage.setItem(key, "1");
+                            sessionStorage.setItem(key + ":group", g.id);
+                            window.scrollTo(0, 0);
+                          }}
+                        >
+                          Kelola Data KPM
+                        </button>
                       </>
                     )}
                     {rows.map((k) => (
@@ -641,56 +708,6 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
                         <b>{k.nama}</b>
                         <br />
                         {[k.desa, k.bantuan].filter(Boolean).join(" · ")}
-                        {owner?.id === g.pendamping_id && (
-                          <details>
-                            <summary>Edit KPM</summary>
-                            <form
-                              key={JSON.stringify(k)}
-                              onSubmit={(e) => {
-                                e.preventDefault();
-                                const form = e.currentTarget;
-                                const values = new FormData(form);
-                                const field = (name: string) =>
-                                  String(values.get(name) ?? "").trim();
-                                if (field("nama"))
-                                  void save(
-                                    db
-                                      .from("kpm")
-                                      .update({
-                                        nama: field("nama"),
-                                        desa: field("desa"),
-                                        bantuan: field("bantuan"),
-                                      })
-                                      .eq("id", k.id)
-                                      .select("id")
-                                      .single(),
-                                  );
-                              }}
-                            >
-                              <label>
-                                Nama KPM
-                                <input
-                                  name="nama"
-                                  defaultValue={k.nama}
-                                  required
-                                  maxLength={150}
-                                />
-                              </label>
-                              <label>
-                                Desa
-                                <input name="desa" defaultValue={k.desa} />
-                              </label>
-                              <label>
-                                Jenis bantuan
-                                <input
-                                  name="bantuan"
-                                  defaultValue={k.bantuan}
-                                />
-                              </label>
-                              <button disabled={busy}>Simpan perubahan</button>
-                            </form>
-                          </details>
-                        )}
                       </section>
                     ))}
                   </details>

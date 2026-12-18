@@ -573,3 +573,231 @@ section form input {
   color: #075556;
   background: #e5f6f2;
 }
+.service {
+  margin: 16px 0;
+  overflow-wrap: anywhere;
+}
+.service label,
+.service form {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 12px 0;
+}
+.service input,
+.service select,
+.service form > * {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.service .personRow {
+  width: 100%;
+  margin-top: 8px;
+  justify-content: space-between;
+  text-align: left;
+}
+.service .personRow small {
+  color: #06746b;
+  background: #e6f7f1;
+  padding: 4px 8px;
+  border-radius: 10px;
+}
+.service .period {
+  background: #f2faf9;
+}
+.service progress {
+  width: 100%;
+  accent-color: #00796b;
+}
+.service .checks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.service .checks label {
+  display: flex;
+  align-items: center;
+  margin: 0;
+}
+.service input[type="checkbox"] {
+  width: 20px;
+  min-height: 20px;
+  height: 20px;
+  accent-color: #00796b;
+}
+.service button {
+  white-space: normal;
+}
+.service .period button {
+  margin: 10px;
+}
+.service .proof {
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  max-width: min(92vw, 650px);
+  max-height: 92vh;
+  overflow: auto;
+  border-radius: 16px;
+  border: 0;
+  box-shadow: 0 0 0 100vmax #09222b99;
+}
+.proof img {
+  width: 100%;
+  display: block;
+  margin-top: 12px;
+}
+.service [role="status"]:not(:empty) {
+  position: sticky;
+  top: 6px;
+  z-index: 3;
+  padding: 12px;
+  background: #fff2cc;
+  color: #624200;
+  border-radius: 10px;
+}
+@media (max-width: 700px) {
+  .modules button {
+    white-space: normal;
+    min-width: 0;
+  }
+  .modules svg {
+    flex-shrink: 0;
+  }
+}
+article:has(.dock) {
+  padding-bottom: 120px;
+}
+.modules.dock {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 12px;
+  background: white;
+  border: 1px solid #dde9e8;
+  border-radius: 20px;
+  box-shadow: 0 5px 32px #103a4326;
+  z-index: 8;
+  width: min(1080px, 96%);
+  padding: 8px;
+  margin: 0;
+  gap: 5px;
+}
+.modules.dock button {
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px 3px;
+  font-size: 13px;
+  line-height: 1.25;
+  border: 0;
+  white-space: normal;
+  align-self: stretch;
+}
+.modules.dock button svg {
+  width: 21px;
+  height: 21px;
+}
+.indicators {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.meet .multi {
+  display: flex;
+  align-items: center;
+}
+.meet .multi input {
+  width: 20px;
+}
+@media (max-width: 700px) {
+  .modules.dock {
+    bottom: 0;
+    width: 100%;
+    padding: 5px 3px calc(5px + env(safe-area-inset-bottom));
+    border-radius: 14px 14px 0 0;
+    gap: 1px;
+  }
+  .modules.dock button {
+    font-size: 10px;
+    padding: 6px 0;
+    overflow-wrap: anywhere;
+  }
+  .indicators {
+    display: block;
+  }
+  .service .proof {
+    max-height: 70vh;
+  }
+}
+@media print {
+  .dock {
+    display: none !important;
+  }
+}
+.signature {
+  margin-bottom: 14px;
+}
+.signature canvas {
+  touch-action: none;
+  display: block;
+  width: min(100%, 340px);
+  border: 1px dashed teal;
+  border-radius: 12px;
+  background: white;
+  margin: 10px 0;
+}
+.meet .letter {
+  text-align: center;
+  border-bottom: 2px solid #164a4e;
+  padding: 10px;
+  margin-bottom: 18px;
+}
+.meet .evidence {
+  max-width: min(100%, 420px);
+  display: block;
+  margin: 14px auto;
+}
+.meet a {
+  display: inline-block;
+  margin: 10px;
+  color: #00685f;
+}
+html {
+  scroll-padding-bottom: 120px;
+}
+@media print {
+  .report:has(.individual) > :not(.individual):not(h3):not(b:first-of-type),
+  .printing a {
+    display: none !important;
+  }
+  .printing .individual {
+    break-inside: auto;
+  }
+  .printing img {
+    vertical-align: middle;
+  }
+  .printing section > div {
+    break-inside: avoid;
+  }
+}
+.service .amounts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 12px;
+}
+.service .amounts label {
+  margin: 3px 0;
+}
+.service select,
+.service input,
+.service form {
+  max-width: 100%;
+}
+@media (max-width: 400px) {
+  .modules.dock button {
+    font-size: 9px;
+  }
+}
