@@ -24,7 +24,42 @@ type Summary = {
   }[];
   duplikat: string[];
 };
+function usePeriod(
+  db: SupabaseClient,
+  month: string,
+  base: string,
+  data?: Summary,
+) {
+  const [result, set] = useState<{ month: string; data: Summary | null }>();
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    let live = true;
+    if (month !== base)
+      void db.rpc("beranda", { bulan: month }).then((r) => {
+        if (live) set({ month, data: r.error ? null : r.data });
+      });
+    return () => {
+      live = false;
+    };
+  }, [month, base, db, attempt]);
+  const current =
+    month === base ? data : result?.month === month ? result.data : undefined;
+  return {
+    current,
+    notice:
+      current === null ? (
+        <button onClick={() => retry(attempt + 1)}>
+          Gagal memuat · Coba lagi
+        </button>
+      ) : (
+        <p>Memuat…</p>
+      ),
+  };
+}
 export default function Beranda({
+  identity,
+  members,
+  meetings,
   db,
   owner,
   go,
@@ -32,6 +67,9 @@ export default function Beranda({
   period,
   change,
 }: {
+  identity: string;
+  members: { bantuan: string }[];
+  meetings: number;
   db: SupabaseClient;
   owner: boolean;
   go: (n: number, g?: string) => void;
@@ -54,92 +92,176 @@ export default function Beranda({
       live = false;
     };
   }, [period]);
+  const [recon, reconcile] = useState(period);
+  const [schedule, plan] = useState(period);
+  const money = usePeriod(db, recon, period, data);
+  const events = usePeriod(db, schedule, period, data);
   if (!data) return <p>{msg || "Memuat ringkasan…"}</p>;
   const profile = data.profil || {};
   const total = data.grup.reduce((a, g) => a + g.total, 0);
   return (
-    <div className="service">
-      <Sandi db={db} />
-      <details>
-        <summary>
-          Profil {owner ? "Pendamping" : "Ketua Kelompok"} ·{" "}
-          {profile.nama || "Lengkapi profil"}
-        </summary>
-        {profile.foto && <img alt="Pas foto" width="90" src={profile.foto} />}
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const f = new FormData(e.currentTarget);
-            note("Menyimpan…");
-            try {
-              const foto = await compress(f.get("foto") as File);
-              const r = await db.rpc("beranda", {
-                bulan: period,
-                perubahan: { ...Object.fromEntries(f), foto },
-              });
-              if (r.error) throw Error();
-              set(r.data);
-              note("Profil tersimpan.");
-              refresh();
-            } catch {
-              note("Profil gagal disimpan. Periksa foto dan koneksi.");
-            }
-          }}
-        >
-          {(owner
-            ? ["Nama", "NIP", "Kabupaten", "Kecamatan", "Desa"]
-            : ["Nama"]
-          ).map((x) => (
-            <label key={x}>
-              {x}
-              <input
-                required={x === "Nama"}
-                maxLength={120}
-                name={x.toLowerCase()}
-                defaultValue={profile[x.toLowerCase()]}
-              />
-            </label>
-          ))}
-          <label>
-            Pas foto
-            <input type="file" accept="image/*" name="foto" />
-          </label>
-          <button>Simpan profil</button>
-        </form>
-        <p>{msg}</p>
-      </details>
-      <label>
-        Periode laporan
-        <input
-          type="month"
-          value={period}
-          onChange={(e) => {
-            if (e.target.value) change(e.target.value);
-          }}
-        />
-      </label>
-      <div className="indicators">
-        {(["komit", "cair"] as const).map((k, i) => {
-          const n = data.grup.reduce((sum, g) => sum + g[k], 0);
-          return (
-            <section key={k}>
-              <b>{i ? "Rekonsiliasi pencairan" : "Komitmen bulanan"}</b>
-              <h2>
-                {n} / {total} KPM
-              </h2>
-              <progress max={total || 1} value={n} />
-              <p>
-                {i
-                  ? "Tahap " + (data.tahap || "belum aktif")
-                  : "Periode aktif · " + (data.aktif || "Ditutup")}
-              </p>
-              <button className="light" onClick={() => go(i ? 4 : 3)}>
-                {i ? "Buka pencairan" : "Buka komitmen"}
-              </button>
-            </section>
-          );
-        })}
+    <div className="service produksi">
+      <div className="profil-asli">
+        {profile.foto ? (
+          <img alt="" src={profile.foto} />
+        ) : (
+          <b>{(profile.nama || identity || "P").slice(0, 1)}</b>
+        )}
+        <div>
+          <strong>{profile.nama || identity}</strong>
+          <br />
+          {owner
+            ? [
+                "Pendamping",
+                profile.nip,
+                profile.desa,
+                profile.kecamatan,
+                profile.kabupaten,
+              ]
+                .filter(Boolean)
+                .join(" · ")
+            : "Ketua Kelompok · " + identity}
+        </div>
       </div>
+      <details>
+        <summary>Edit profil dan pengaturan akun</summary>
+        <Sandi db={db} />
+        <details>
+          <summary>
+            Profil {owner ? "Pendamping" : "Ketua Kelompok"} ·{" "}
+            {profile.nama || "Lengkapi profil"}
+          </summary>
+          {profile.foto && <img alt="Pas foto" width="90" src={profile.foto} />}
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const f = new FormData(e.currentTarget);
+              note("Menyimpan…");
+              try {
+                const foto = await compress(f.get("foto") as File);
+                const r = await db.rpc("beranda", {
+                  bulan: period,
+                  perubahan: { ...Object.fromEntries(f), foto },
+                });
+                if (r.error) throw Error();
+                set(r.data);
+                note("Profil tersimpan.");
+                refresh();
+              } catch {
+                note("Profil gagal disimpan. Periksa foto dan koneksi.");
+              }
+            }}
+          >
+            {(owner
+              ? ["Nama", "NIP", "Kabupaten", "Kecamatan", "Desa"]
+              : ["Nama"]
+            ).map((x) => (
+              <label key={x}>
+                {x}
+                <input
+                  required={x === "Nama"}
+                  maxLength={120}
+                  name={x.toLowerCase()}
+                  defaultValue={profile[x.toLowerCase()]}
+                />
+              </label>
+            ))}
+            <label>
+              Pas foto
+              <input type="file" accept="image/*" name="foto" />
+            </label>
+            <button>Simpan profil</button>
+          </form>
+          <p>{msg}</p>
+        </details>
+      </details>
+      <div className="kartu-asli">
+        {["Jumlah KPM", "PKH", "BPNT", "PKH + BPNT"].map((title, i) => (
+          <div key={title}>
+            <b>
+              {i
+                ? members.filter(
+                    (m) =>
+                      m.bantuan?.replace(/\s/g, "").toUpperCase() ===
+                      title.replace(/\s/g, ""),
+                  ).length
+                : members.length}
+            </b>
+            {title}
+          </div>
+        ))}
+      </div>
+      {[false, true].map((cair) => {
+        const selected = cair ? money.current : data;
+        const label = cair ? "Pencairan" : "Komitmen";
+        const month = cair ? recon : period;
+        const done =
+          selected?.grup.reduce((a, g) => a + (cair ? g.cair : g.komit), 0) ||
+          0;
+        return (
+          <div key={label}>
+            <div className="baris-asli">
+              <h3>
+                {cair
+                  ? "Ketercapaian Rekonsiliasi Pencairan"
+                  : "Komitmen Bulanan"}
+              </h3>
+              <label>
+                Periode {label.toLowerCase()}
+                <input
+                  type="month"
+                  value={month}
+                  onChange={(e) =>
+                    e.target.value &&
+                    (cair ? reconcile : change)(e.target.value)
+                  }
+                />
+              </label>
+            </div>
+            {!selected ? (
+              money.notice
+            ) : (
+              <div className="capaian">
+                <div>
+                  <b>{done}</b>Sudah {label}
+                </div>
+                <div>
+                  <b>{total - done}</b>Belum {label}
+                </div>
+                <div>
+                  <strong>
+                    Persentase {label} ·{" "}
+                    {(total ? (100 * done) / total : 0).toLocaleString(
+                      "id-ID",
+                      { maximumFractionDigits: 1 },
+                    )}
+                    %
+                  </strong>
+                  <progress value={done} max={total || 1} />
+                  <div className="baris-asli">
+                    <span>
+                      {done} dari {total} KPM{" "}
+                      {cair
+                        ? "· Tahap " + (selected.tahap || "belum aktif")
+                        : ""}
+                    </span>
+                    <button
+                      className="light"
+                      onClick={() => {
+                        change(month);
+                        go(cair ? 4 : 3);
+                      }}
+                    >
+                      Buka {label.toLowerCase()}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })}
+      <p>Rekap kelompok dan koreksi · {period}</p>
       <details open={!owner}>
         <summary>Rekap kelompok · {data.grup.length}</summary>
         {data.grup.map((g) => (
@@ -172,23 +294,56 @@ export default function Beranda({
         </details>
       )}
       <h3>Jadwal dan riwayat P2K2</h3>
-      {!data.jadwal.length && <p>Belum ada kegiatan pada periode ini.</p>}
-      {data.jadwal.map((r, i) => (
-        <section key={i}>
-          <b>
-            {r.tanggal} · {r.status}
-          </b>
-          <p>
-            {r.nama} · {r.tempat}
-          </p>
-          {r.materi}
-          {owner && (
-            <button className="light" onClick={() => go(2, r.grup)}>
-              Buka kegiatan
-            </button>
-          )}
-        </section>
-      ))}
+      {owner && <p>{meetings} kegiatan terlaksana seluruh periode</p>}
+      <label>
+        Periode P2K2
+        <input
+          type="month"
+          value={schedule}
+          onChange={(e) => e.target.value && plan(e.target.value)}
+        />
+      </label>
+      {!events.current
+        ? events.notice
+        : [true, false].map((active) => {
+            const items = events
+              .current!.jadwal.filter(
+                (r) => (r.status === "Terjadwal") === active,
+              )
+              .sort((a, b) =>
+                active
+                  ? a.tanggal.localeCompare(b.tanggal)
+                  : b.tanggal.localeCompare(a.tanggal),
+              );
+            return (
+              <div key={String(active)}>
+                <h3>{active ? "Jadwal Aktif" : "Riwayat P2K2 Periode Ini"}</h3>
+                {!items.length && <p>Belum ada kegiatan pada periode ini.</p>}
+                {items.map((r, i) => (
+                  <section key={i}>
+                    <b>
+                      {r.tanggal} · {r.status}
+                    </b>
+                    <p>
+                      {r.nama} · {r.tempat}
+                    </p>
+                    {r.materi}
+                    {owner && (
+                      <button
+                        className="light"
+                        onClick={() => {
+                          change(schedule);
+                          go(2, r.grup);
+                        }}
+                      >
+                        Buka kegiatan
+                      </button>
+                    )}
+                  </section>
+                ))}
+              </div>
+            );
+          })}
     </div>
   );
 }

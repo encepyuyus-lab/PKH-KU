@@ -138,17 +138,23 @@ export default function Layanan({
     }, 0);
   const rupiah = (value: number) => "Rp " + value.toLocaleString("id-ID");
   const recorded = new Set(ledger.map((r) => r.kid));
+  function requiredParts(m: Member) {
+    const parts = (details[m.id]?.komponen || "")
+      .split(",")
+      .map((c) => c.trim())
+      .filter((c) => c && c.toLowerCase() !== "non-komponen");
+    return parts.length || m.bantuan !== "BPNT" ? parts : ["Non-Komponen"];
+  }
   const completed = new Set(
     g.kpm
       .filter(
         (m) =>
           recorded.has(m.id) &&
           (!commit ||
-            (details[m.id]?.komponen || "Non-Komponen")
-              .split(/,\s*/)
-              .every((c) =>
-                ledger.some((r) => r.kid === m.id && r.bagian === c),
-              )),
+            (requiredParts(m).length > 0 &&
+              requiredParts(m).every((c) =>
+                ledger.some((r) => r.kid === m.id && r.bagian.trim() === c),
+              ))),
       )
       .map((m) => m.id),
   );
@@ -829,7 +835,7 @@ export default function Layanan({
               ))}
               {!owner &&
                 open &&
-                (commit ? options : [tahap])
+                (commit ? requiredParts(member) : [tahap])
                   .filter((c) => !selectedRows.some((r) => r.bagian === c))
                   .map((c) => (
                     <section key={c}>
@@ -837,6 +843,12 @@ export default function Layanan({
                       {editReport(c)}
                     </section>
                   ))}
+              {commit && !requiredParts(member).length && (
+                <p>
+                  Lengkapi komponen PKH pada Data KPM sebelum melaporkan
+                  komitmen.
+                </p>
+              )}
               {!selectedRows.length && owner && (
                 <p>Belum ada laporan KPM ini.</p>
               )}

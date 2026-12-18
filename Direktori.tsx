@@ -56,6 +56,19 @@ export default function Direktori({
   const all = groups.flatMap((g) =>
     g.kpm.map((m) => ({ m, g, d: meta[m.id] })),
   );
+  const duplicates = new Map<string, typeof all>();
+  if (owner)
+    for (const row of all) {
+      const nik = row.d?.nik?.trim();
+      if (nik && /^\d{16}$/.test(nik)) {
+        const list = duplicates.get(nik) || [];
+        list.push(row);
+        duplicates.set(nik, list);
+      }
+    }
+  const repeated = [...duplicates.entries()].filter(
+    ([, list]) => list.length > 1,
+  );
   const selected = all.find((x) => x.m.id === id);
   const rows = all
     .filter(
@@ -140,6 +153,36 @@ export default function Direktori({
     );
   return (
     <div className="service">
+      {owner && !msg && (
+        <details>
+          <summary>Periksa NIK duplikat · {repeated.length}</summary>
+          <p>
+            {duplicates.size} NIK berbeda dengan 16 digit diperiksa di seluruh
+            kelompok dampingan.
+          </p>
+          {!repeated.length && <p>Tidak ditemukan NIK duplikat.</p>}
+          {repeated.map(([nik, list]) => (
+            <section key={nik}>
+              <b>
+                NIK berakhiran {nik.slice(-4)} · {list.length} data
+              </b>
+              {list.map(({ m, g }) => (
+                <p key={m.id}>
+                  <button
+                    className="light"
+                    onClick={() => {
+                      open(1);
+                      select(m.id);
+                    }}
+                  >
+                    {m.nama} · {g.nama}
+                  </button>
+                </p>
+              ))}
+            </section>
+          ))}
+        </details>
+      )}
       <div onChange={() => to(0)}>
         <label>
           Cari KPM

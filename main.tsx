@@ -251,8 +251,8 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
           </button>
         </nav>
       </header>
-      <article>
-        {(admin || tab === 5 || (!leader && !owner)) && (
+      <article className={!admin && (owner || leader) ? "operasional" : ""}>
+        {(admin || (!leader && !owner)) && (
           <div className="hero">
             <small>PROGRAM KELUARGA HARAPAN</small>
             <h1>{title}</h1>
@@ -269,29 +269,6 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
         )}
         {(owner || leader) && !admin && (
           <>
-            {owner && tab === 5 && (
-              <div className="stats">
-                <div>
-                  <House />
-                  <span>
-                    Kelompok<b>{groups.length}</b>
-                  </span>
-                </div>
-                <div>
-                  <Users />
-                  <span>
-                    Total KPM
-                    <b>{groups.reduce((n, g) => n + g.kpm.length, 0)}</b>
-                  </span>
-                </div>
-                <div>
-                  <CalendarDays />
-                  <span>
-                    P2K2 terlaksana<b>{meetings}</b>
-                  </span>
-                </div>
-              </div>
-            )}
             <div
               className="modules dock"
               role="group"
@@ -516,6 +493,9 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
           )}
           {(owner || leader) && tab === 5 && (
             <Beranda
+              identity={owner?.nama || groups.map((g) => g.nama).join(", ")}
+              members={groups.flatMap((g) => g.kpm)}
+              meetings={meetings}
               key={revision}
               period={period}
               change={changePeriod}

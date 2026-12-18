@@ -175,6 +175,29 @@ await action("kpm", {
 });
 const extra = (await db.query("select id from kpm where nama='Tes'")).rows[0]
   .id;
+await db.exec("begin");
+await db.query("reset role");
+await db.query(
+  "update pkh_private.rincian set info=info||jsonb_build_object('komponen','SD, SMP, Non-Komponen') where kid=$1",
+  [extra],
+);
+await login(4);
+const checkComplete = async () =>
+  (
+    await db.query(
+      "select public.direktori('2026-12','2026-12')->$1::text->>'komit' done,public.beranda('2026-12')->'grup'->0->>'komit' n",
+      [extra],
+    )
+  ).rows[0];
+const before = await checkComplete();
+await action("kirim", { ...input, kid: extra, bagian: "SD" });
+assert.deepEqual(await checkComplete(), { done: "false", n: before.n });
+await action("kirim", { ...input, kid: extra, bagian: "SMP" });
+assert.deepEqual(await checkComplete(), {
+  done: "true",
+  n: String(Number(before.n) + 1),
+});
+await db.exec("rollback");
 await action("hapus_kpm", { kid: extra });
 await action("pulihkan", { kid: extra });
 const dest = (await db.query("select id from kelompok where id<>$1", [id(1)]))
