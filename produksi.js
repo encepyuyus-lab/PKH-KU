@@ -1,0 +1,638 @@
+import { createClient } from "@supabase/supabase-js";
+import { p2k2 } from "./presensi.js";
+const db = createClient(
+  import.meta.env.VITE_SUPABASE_URL,
+  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+  { auth: { storage: sessionStorage } },
+);
+export async function read(request) {
+  const { data, error } = await request;
+  if (error)
+    throw Error(
+      error.code === "23505"
+        ? "Data sudah tercatat."
+        : error.message || "Permintaan gagal",
+    );
+  return data;
+}
+const rpc = (fn, params = {}) => read(db.rpc(fn, params));
+const now = () =>
+  new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Jakarta" }).format(
+    new Date(),
+  );
+const ok = { message: "Data tersimpan." };
+let ctx;
+const pending = new Map();
+function share(key, fn) {
+  if (!pending.has(key))
+    pending.set(
+      key,
+      fn().finally(() => pending.delete(key)),
+    );
+  return pending.get(key);
+}
+export function image(x) {
+  return x?.base64 && /^image\/(png|jpeg|webp)$/.test(x.mime)
+    ? "data:" + x.mime + ";base64," + x.base64
+    : null;
+}
+async function session(username) {
+  const role = await rpc("dasbor_saya");
+  if (role?.admin) {
+    location.replace("/admin.html");
+    return new Promise(() => {});
+  }
+  if (!role?.profil && !role?.ketua) throw Error("Akun belum aktif.");
+  const owner = !!role.profil;
+  const query = db
+    .from("kelompok")
+    .select(
+      "id,nama,alamat,nama_ketua,desa,kampung,pengguna_ketua,ketua_nonaktif,kpm(id,nama,desa,bantuan,diarsipkan)",
+    )
+    .order("nama");
+  const scope = await read(
+    owner
+      ? query.eq("pendamping_id", role.profil.id)
+      : query.eq("id", role.ketua),
+  );
+  const groups = scope.map((g) => ({
+    groupId: g.id,
+    groupName: g.nama,
+    address: g.alamat || "",
+    desa: g.desa || g.kpm.find((k) => !k.diarsipkan)?.desa || "",
+    chairName: g.nama_ketua,
+    active: !g.ketua_nonaktif,
+    username: g.pengguna_ketua,
+    kampung: g.kampung,
+  }));
+  const members = scope.flatMap((g) =>
+    g.kpm
+      .filter((m) => !m.diarsipkan)
+      .map((m) => ({
+        kpmId: m.id,
+        name: m.nama,
+        assistance: m.bantuan,
+        desa: m.desa,
+        groupId: g.id,
+        groupName: g.nama,
+      })),
+  );
+  const profile = {
+    role: owner ? "PENDAMPING" : "KETUA",
+    username,
+    groupName: groups[0]?.groupName,
+    chairName: groups[0]?.chairName,
+  };
+  ctx = { groups, members, profile, owner };
+  return { token: "session", profile };
+}
+window.pkh = async function (fn, token, d, arg, rp) {
+  if (fn === "login") {
+    const username = token.trim();
+    try {
+      if (username.includes("@"))
+        await read(
+          db.auth.signInWithPassword({ email: username, password: d }),
+        );
+      else
+        await read(
+          db.auth.setSession(
+            await read(
+              db.functions.invoke("masuk-lama", {
+                body: { username, password: d },
+              }),
+            ),
+          ),
+        );
+    } catch {
+      throw Error("Periksa username dan password.");
+    }
+    sessionStorage.setItem("username", username);
+    return session(username);
+  }
+  if (fn === "validateSession")
+    return session(sessionStorage.getItem("username"));
+  if (fn === "logout") {
+    ctx = null;
+    sessionStorage.removeItem("username");
+    await db.auth.signOut({ scope: "local" });
+    return;
+  }
+  if (!ctx) throw Error("Silakan masuk kembali.");
+  const { groups, members, profile, owner } = ctx;
+  const current = now().slice(0, 7);
+  const summary = (bulan) =>
+    share("dashboard" + bulan, () => rpc("beranda", { bulan }));
+  const service = (aksi, isi = {}, grup_id = groups[0]?.groupId) =>
+    rpc("layanan", {
+      grup_id,
+      aksi,
+      isi: { bulan: current, jenis: "K", ...isi },
+    });
+  async function directory(f = {}) {
+    const period = f.period || current,
+      reconciliationPeriod = f.reconciliationPeriod || current;
+    const meta = await share(period + reconciliationPeriod, () =>
+      rpc("direktori", { komit: period, rekon: reconciliationPeriod }),
+    );
+    return members
+      .map((m) => {
+        const a = meta[m.kpmId] || {};
+        return {
+          ...m,
+          ...a,
+          components: a.komponen || "",
+          address: [
+            a.kampung,
+            "RT " + (a.rt || "-") + "/RW " + (a.rw || "-"),
+            m.desa,
+          ]
+            .filter(Boolean)
+            .join(", "),
+          period,
+          reconciliationPeriod,
+          commitment: a.komit ? "SUDAH" : "BELUM",
+          reconciliation: a.rekon ? "SUDAH" : "BELUM",
+        };
+      })
+      .filter(
+        (m) =>
+          (!f.groupId || f.groupId === m.groupId) &&
+          (!f.assistance?.length || f.assistance.includes(m.assistance)) &&
+          (!f.commitment || m.commitment === f.commitment) &&
+          (!f.reconciliation || m.reconciliation === f.reconciliation),
+      )
+      .sort((a, b) => a.name.localeCompare(b.name, "id"));
+  }
+  if (fn.includes("P2K2"))
+    return p2k2(
+      { db, read, rpc, groups, owner, directory, now, summary, image },
+      fn,
+      d,
+    );
+  const reports = (ctx.reports ??= new Map());
+  async function ledger(jenis, bulan, groupId = groups[0].groupId) {
+    const { rows } = await service("daftar", { jenis, bulan }, groupId);
+    return rows.map((r) => {
+      const info = { jenis, bulan, id: r.id, versi: r.versi };
+      reports.set(r.id, { info, groupId, r });
+      return {
+        reportId: r.id,
+        kpmId: r.kid,
+        period: bulan,
+        status: r.status,
+        hasPhoto: r.foto,
+        component: r.bagian,
+        result: r.data.hasil,
+        notes: r.data.catatan,
+        stage: r.bagian,
+        pkhDate: r.data.tgl_pkh,
+        bpntDate: r.data.tgl_bpnt,
+        pkhAmount: +r.data.pkh || 0,
+        bpntAmount: +r.data.bpnt || 0,
+        hasPkhPhoto: r.foto && +r.data.pkh > 0,
+        hasBpntPhoto: r.foto && +r.data.bpnt > 0,
+      };
+    });
+  }
+  function ref(id) {
+    const r = reports.get(id);
+    if (!r) throw Error("Muat ulang laporan.");
+    return r;
+  }
+  const photo = async (id) => {
+    const { info, groupId } = ref(id);
+    return service("foto", info, groupId);
+  };
+  async function messages(ids) {
+    const out = {};
+    for (const id of ids) {
+      const { info, groupId } = ref(id);
+      out[id] = (await service("pesan", info, groupId)).map((h) => ({
+        message: h.pesan,
+        createdAt: h.waktu,
+        senderName: "Pendamping",
+      }));
+    }
+    return out;
+  }
+  switch (fn) {
+    case "scanDuplicateKpm": {
+      if (!owner) throw Error("Akses ditolak");
+      const buckets = new Map();
+      let invalidNikRows = 0;
+      for (const k of await directory()) {
+        if (!/^\d{16}$/.test(k.nik)) {
+          invalidNikRows++;
+          continue;
+        }
+        if (!buckets.has(k.nik)) buckets.set(k.nik, []);
+        buckets.get(k.nik).push({ ...k, row: "—" });
+      }
+      const found = [...buckets]
+        .filter(([, records]) => records.length > 1)
+        .map(([nik, records]) => ({ nik, records }));
+      return {
+        groups: found,
+        totalRows: members.length,
+        totalDuplicateGroups: found.length,
+        totalDuplicateRecords: found.reduce((n, g) => n + g.records.length, 0),
+        invalidNikRows,
+        readOnly: true,
+      };
+    }
+    case "previewKpmTransfer": {
+      const k = (await directory()).find((m) => m.kpmId === d),
+        target = groups.find((g) => g.groupId === arg);
+      if (!owner || !k || !target || k.groupId === arg)
+        throw Error("Periksa kelompok tujuan.");
+      const info = (await service("anggota", {}, k.groupId))[d];
+      return {
+        ...k,
+        sourceGroupName: k.groupName,
+        targetGroupName: target.groupName,
+        targetGroupId: arg,
+        photo: {
+          exists: !!info?.adaFoto,
+          name: "Foto identitas",
+          sourceFolder: k.groupName,
+          targetFolder: target.groupName,
+        },
+        historyPolicy: "Laporan lama tetap pada kelompok asal.",
+      };
+    }
+    case "transferKpmToGroup": {
+      const k = members.find((m) => m.kpmId === d.kpmId);
+      await service(
+        "mutasi",
+        { kid: d.kpmId, tujuan: d.targetGroupId, alasan: d.reason },
+        k.groupId,
+      );
+      await session(profile.username);
+      return ok;
+    }
+    case "saveReconciliationKpm":
+    case "updateReconciliationKpm": {
+      const old = d.reportId ? ref(d.reportId) : null;
+      if (old && old.info.jenis !== "R") throw Error("Jenis laporan salah.");
+      await rpc("rekon_produksi", {
+        grup: groups[0].groupId,
+        isi: {
+          bulan: d.period,
+          jenis: "R",
+          ...old?.info,
+          kid: old?.r.kid || d.kpmId,
+          bagian: String(d.stage),
+          foto: image(d.pkhPhoto),
+          bpnt: image(d.bpntPhoto),
+          data: {
+            pkh: d.pkhAmount || 0,
+            bpnt: d.bpntAmount || 0,
+            tgl_pkh: d.pkhDate,
+            tgl_bpnt: d.bpntDate,
+          },
+        },
+      });
+      return ok;
+    }
+    case "getReconciliationEvidencePhoto":
+    case "getReconciliationReviewPhoto": {
+      const { info, groupId } = ref(d);
+      return {
+        dataUrl: await rpc("rekon_produksi", {
+          grup: groupId,
+          isi: info,
+          bukti: arg || "PKH",
+        }),
+      };
+    }
+
+    case "searchKpm":
+    case "searchKpmForTransfer":
+      return (await directory())
+        .filter((m) =>
+          [m.name, m.nik]
+            .join(" ")
+            .toLowerCase()
+            .includes(String(d).trim().toLowerCase()),
+        )
+        .slice(0, 50);
+    case "getKpmForEdit": {
+      const k = (await directory()).find((m) => m.kpmId === d);
+      const detail = (await service("anggota", {}, k.groupId))[d];
+      return { ...k, componentDetails: JSON.parse(detail?.detail || "{}") };
+    }
+    case "saveKpm":
+    case "updateKpm":
+    case "deleteKpm": {
+      if (owner) throw Error("Gunakan akun Ketua Kelompok.");
+      if (fn === "deleteKpm") await service("hapus_kpm", { kid: d });
+      else
+        await service("kpm", {
+          kid: d.kpmId,
+          foto: image(d.photo),
+          data: {
+            nama: d.name,
+            nik: d.nik,
+            bantuan: d.assistance,
+            kampung: d.kampung,
+            rt: d.rt,
+            rw: d.rw,
+            desa: d.desa,
+            kohor: d.kohor,
+            detail: JSON.stringify(d.componentDetails),
+            komponen:
+              Object.keys(d.componentDetails).join(", ") || "Non-Komponen",
+          },
+        });
+      await session(profile.username);
+      return ok;
+    }
+    case "getKetuaCommitmentPageData": {
+      const periods = await window.pkh("getCommitmentPeriods", token);
+      const period = periods.periods.some((p) => p.value === d)
+        ? d
+        : periods.currentPeriod;
+      const records = period ? await ledger("K", period) : [];
+      const detail = await service("anggota");
+      const rows = (await directory({ period })).map((m) => {
+        const parts = m.components
+          .split(",")
+          .map((c) => c.trim())
+          .filter((c) => c && c !== "Non-Komponen");
+        const submittedReports = records.filter((r) => r.kpmId === m.kpmId);
+        const submittedComponents = parts.filter((c) =>
+          submittedReports.some((r) => r.component === c),
+        );
+        return {
+          ...m,
+          components: parts,
+          componentsText: m.components,
+          componentDetails: JSON.parse(detail[m.kpmId]?.detail || "{}"),
+          submittedReports,
+          submittedComponents,
+          expectedCount: parts.length,
+          submittedCount: submittedComponents.length,
+          status: m.komit
+            ? "SUDAH"
+            : submittedComponents.length
+              ? "BELUM LENGKAP"
+              : "BELUM",
+        };
+      });
+      const count = (s) => rows.filter((r) => r.status === s).length;
+      return {
+        periods,
+        overview: {
+          period,
+          periodLabel: period,
+          total: rows.length,
+          completed: count("SUDAH"),
+          incomplete: count("BELUM LENGKAP"),
+          notStarted: count("BELUM"),
+          rows,
+        },
+      };
+    }
+    case "saveCommitment":
+      await rpc("komitmen_produksi", {
+        grup: groups[0].groupId,
+        kid: d.kpmId,
+        periode: d.period,
+        items: d.items.map((i) => ({
+          bagian: i.component,
+          hasil: i.result,
+          catatan: i.notes,
+          foto: image(i.photo),
+        })),
+      });
+      return ok;
+    case "getKetuaReportMessages":
+      return messages(d);
+    case "getCommitmentPhotos":
+      return Object.fromEntries(
+        await Promise.all(d.map(async (id) => [id, await photo(id)])),
+      );
+    case "getCommitmentPhoto":
+      return { dataUrl: await photo(d) };
+    case "getKpmReportReviewData": {
+      const kpm = (await directory()).find((m) => m.kpmId === d);
+      const subset = async (j, p) =>
+        (await ledger(j, p, kpm.groupId)).filter((r) => r.kpmId === d);
+      const commitments = await subset("K", arg || current),
+        reconciliations = await subset("R", rp || current);
+      const all = [...commitments, ...reconciliations],
+        msgs = await messages(all.map((r) => r.reportId));
+      for (const r of all) r.messages = msgs[r.reportId];
+      return {
+        kpm,
+        commitments,
+        reconciliations,
+        commitPeriod: arg || current,
+        reconPeriod: rp || current,
+      };
+    }
+    case "sendReportCorrectionMessage": {
+      const { info, groupId } = ref(d.reportId);
+      await service(
+        "tinjau",
+        { ...info, status: "Koreksi", pesan: d.message },
+        groupId,
+      );
+      return ok;
+    }
+    case "resubmitCorrectedCommitment": {
+      const { info, groupId, r } = ref(d.reportId);
+      await service(
+        "kirim",
+        {
+          ...info,
+          kid: r.kid,
+          bagian: r.bagian,
+          data: { hasil: d.result, catatan: d.notes },
+          foto: image(d.photo),
+        },
+        groupId,
+      );
+      return ok;
+    }
+    case "getReconciliationHistory":
+    case "getReconciliationEligibleKpm": {
+      const rows = await ledger("R", d);
+      const people = await directory();
+      return fn === "getReconciliationHistory"
+        ? rows.map((r) => ({
+            ...people.find((k) => k.kpmId === r.kpmId),
+            ...r,
+          }))
+        : people.filter(
+            (k) =>
+              !rows.some((r) => r.kpmId === k.kpmId && String(arg) === r.stage),
+          );
+    }
+
+    case "changeOwnPassword":
+      await read(
+        db.functions.invoke("sandi-saya", {
+          body: { username: profile.username, password: d, next: arg },
+        }),
+      );
+      return ok;
+    case "getDashboard": {
+      const count = (a) => members.filter((m) => m.assistance === a).length;
+      return {
+        kpm: members.length,
+        pkh: count("PKH"),
+        bpnt: count("BPNT"),
+        pkhBpnt: count("PKH + BPNT"),
+        role: profile.role,
+      };
+    }
+    case "getKetuaProfile":
+    case "getPendampingProfile": {
+      const a = (await summary(current)).profil || {};
+      return {
+        ...a,
+        name: a.nama || (owner ? profile.username : profile.chairName),
+        photoDataUrl: a.foto,
+      };
+    }
+    case "saveKetuaProfile":
+    case "savePendampingProfile":
+      await rpc("beranda", {
+        bulan: current,
+        perubahan: {
+          nama: d.name,
+          nip: d.nip,
+          desa: d.desa,
+          kecamatan: d.kecamatan,
+          kabupaten: d.kabupaten,
+          foto: image(d.photo),
+        },
+      });
+      return ok;
+    case "createGroupAccount": {
+      if (!owner || d.password.length < 10)
+        throw Error("Gunakan sandi minimal 10 karakter.");
+      const result = await read(db.functions.invoke("kelompok", { body: d }));
+      await session(profile.username);
+      return result;
+    }
+    case "setGroupActive":
+    case "updateGroupAccount": {
+      if (!owner || d.password)
+        throw Error("Perubahan sandi ketua dilakukan melalui akun ketua.");
+      await rpc("atur_kelompok_produksi", {
+        grup: d.groupId || d,
+        data: fn === "setGroupActive" ? { aktif: arg } : d,
+      });
+      await session(profile.username);
+      return ok;
+    }
+    case "listGroups":
+      return groups;
+    case "getKpmDirectory":
+      return directory(d);
+    case "getKpmPhoto": {
+      const member = members.find((m) => m.kpmId === d);
+      if (!member) return {};
+      return { dataUrl: await service("foto_kpm", { kid: d }, member.groupId) };
+    }
+    case "getKpmPhotos":
+    case "getKpmPhotosForPendamping":
+      return Object.fromEntries(
+        await Promise.all(
+          d.map(async (id) => [
+            id,
+            (await window.pkh("getKpmPhoto", token, id)).dataUrl,
+          ]),
+        ),
+      );
+    case "getCommitmentPeriods":
+    case "listCommitmentPeriodAdmin": {
+      const calendar = groups.length ? await service("kalender") : {};
+      const periods = Object.keys(calendar)
+        .sort()
+        .reverse()
+        .map((value) => ({
+          value,
+          label: new Date(value + "-01T12:00:00").toLocaleDateString("id-ID", {
+            month: "long",
+            year: "numeric",
+          }),
+          isOpen: calendar[value],
+          status: calendar[value] ? "TERBUKA" : "DITUTUP",
+        }));
+      const openPeriods = periods.filter((p) => p.isOpen);
+      return fn === "listCommitmentPeriodAdmin"
+        ? periods
+        : {
+            periods,
+            openPeriods,
+            currentPeriod:
+              (
+                openPeriods.find((p) => p.value === current) ||
+                openPeriods[0] ||
+                periods[0]
+              )?.value || "",
+          };
+    }
+    case "addCommitmentPeriod":
+    case "setCommitmentPeriodStatus":
+      await service("periode", {
+        bulan: d,
+        buka: fn === "addCommitmentPeriod" || arg === "TERBUKA",
+      });
+      return ok;
+    case "setActiveReconciliationStage":
+      await service("periode", {
+        jenis: "R",
+        bulan: d + "-01",
+        tahap: String(arg || ""),
+      });
+      return ok;
+    case "getActiveReconciliationStage": {
+      const stage = (await summary(d + "-01")).tahap;
+      return { year: d, stage, active: !!stage };
+    }
+    case "getReconciliationDashboard": {
+      const period = d.period || current,
+        stage = (await summary(period)).tahap;
+      const empty = () => ({ kpm: 0, pkh: 0, bpnt: 0, total: 0 });
+      const totals = {
+        ...empty(),
+        groups: {},
+        assistance: {},
+        target: stage ? members.length : 0,
+      };
+      if (stage) {
+        const lookup = new Map(members.map((m) => [m.kpmId, m]));
+        for (const r of await rpc("ringkas_rekon", { periode: period })) {
+          const m = lookup.get(r.kid);
+          if (!m) continue;
+          for (const a of [
+            totals,
+            (totals.groups[r.grup] ??= { ...empty(), groupName: m.groupName }),
+            (totals.assistance[m.assistance] ??= empty()),
+          ]) {
+            a.kpm++;
+            a.pkh += Number(r.pkh) || 0;
+            a.bpnt += Number(r.bpnt) || 0;
+            a.total = a.pkh + a.bpnt;
+          }
+        }
+      }
+      totals.remaining = totals.target - totals.kpm;
+      totals.progress = totals.target ? (100 * totals.kpm) / totals.target : 0;
+      return {
+        period,
+        stage,
+        active: !!stage,
+        year: Number(period.slice(0, 4)),
+        totals,
+      };
+    }
+    default:
+      throw Error("Fungsi ini belum terhubung di versi uji.");
+  }
+};

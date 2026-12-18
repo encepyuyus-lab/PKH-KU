@@ -61,6 +61,21 @@ const register = () =>
 const dashboard = async () =>
   (await db.query("select public.dasbor_saya() as result")).rows[0].result;
 await login(1);
+const identity = async (v = null) =>
+  (await db.query("select public.identitas_kegiatan($1) d", [v])).rows[0].d;
+await assert.rejects(identity({ nama: "Tes" }));
+await identity({
+  nama: "Tes",
+  nip: "123",
+  kecamatan: "Uji",
+  ttd: "data:image/png;base64,AA==",
+});
+assert.equal((await identity()).nip, "123");
+await login(2);
+assert.ok(!(await identity()).ttd);
+await login(4);
+await assert.rejects(identity());
+await login(1);
 assert.equal((await dashboard()).profil.id, id(1));
 assert.equal(
   (await db.query("select public.beranda('2026-12') b")).rows[0].b.grup.length,
@@ -87,6 +102,17 @@ const action = async (aksi, extra = {}, group = 1) =>
       JSON.stringify({ bulan: "2026-12", jenis: "K", ...extra }),
     ])
   ).rows[0].v;
+const access = (n, flag) =>
+  db.query("select public.atur_kelompok_produksi($1,$2)", [
+    id(n),
+    { aktif: flag },
+  ]);
+await assert.rejects(access(2, false));
+await access(1, false);
+await login(4);
+assert.equal(await count("kelompok"), 0);
+await login(1);
+await access(1, true);
 await action("periode", { buka: true });
 await action("periode", { buka: true, bulan: "2027-01" });
 assert.equal((await action("kalender"))["2026-12"], true);
@@ -112,6 +138,16 @@ await action("kirim", {
   bagian: "4",
   data: { pkh: 50000, bpnt: 0 },
 });
+const totals = async () =>
+  (await db.query("select public.ringkas_rekon('2026-12') t")).rows[0].t;
+assert.equal((await totals()).length, 1);
+await login(2);
+assert.equal((await totals()).length, 0);
+await assert.rejects(
+  db.query("select public.buat_kelompok_produksi($1,$2,'{}')", [id(1), id(4)]),
+  { code: "42501" },
+);
+await login(4);
 let report = (await action("daftar")).rows[0];
 assert.equal(await action("foto", { id: report.id }), foto);
 const review = { id: report.id, versi: 1, status: "Koreksi", pesan: "Cek" };
