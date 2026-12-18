@@ -1,3 +1,5 @@
+import * as p2Exif from "./exif.js";
+window.p2Exif = p2Exif;
 import { createClient } from "@supabase/supabase-js";
 import { p2k2 } from "./presensi.js";
 const db = createClient(
