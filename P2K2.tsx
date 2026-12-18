@@ -3,6 +3,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 type Member = { id: string; nama: string; desa: string };
 type EventRow = {
   dihapus?: boolean;
+  kelompok_id?: string;
+  peserta_lama?: Member[];
+  grup_lama?: string;
   id: string;
   tanggal: string;
   materi: string;
@@ -48,7 +51,7 @@ export default function P2K2({
     void db
       .from("p2k2")
       .select("*")
-      .eq("kelompok_id", group.id)
+      .or(`kelompok_id.eq.${group.id},gabungan.cs.{${group.id}}`)
       .gte("tanggal", month + "-01")
       .lte("tanggal", end)
       .order("tanggal")
@@ -69,7 +72,7 @@ export default function P2K2({
   async function move(r: EventRow) {
     if (busy) return;
     const label =
-      group.nama +
+      (r.grup_lama || group.nama) +
       " · " +
       r.tanggal.split("-").reverse().join("/") +
       " · " +
@@ -88,7 +91,7 @@ export default function P2K2({
     const { error } = await db
       .from("p2k2")
       .update({ dihapus: !r.dihapus })
-      .eq("kelompok_id", group.id)
+      .eq("kelompok_id", r.kelompok_id ?? group.id)
       .eq("id", r.id)
       .eq("versi", r.versi)
       .select("id")
@@ -115,7 +118,7 @@ export default function P2K2({
   }
   const done = rows.filter((r) => r.status === "Terlaksana");
   const members = (row: EventRow) =>
-    group.kpm.filter(
+    (row.peserta_lama ?? group.kpm).filter(
       (k) =>
         !Object.keys(row.presensi).length || Object.hasOwn(row.presensi, k.id),
     );
@@ -170,6 +173,9 @@ export default function P2K2({
       {edit ? (
         <form onSubmit={submit}>
           <h3>{edit.id ? "Ubah kegiatan" : "Kegiatan baru"}</h3>
+          {edit.grup_lama && (
+            <p>Perubahan berlaku untuk seluruh pertemuan {edit.grup_lama}.</p>
+          )}
           <label>
             Tanggal
             <input
@@ -217,7 +223,7 @@ export default function P2K2({
           {edit.status === "Terlaksana" && (
             <>
               <h3>Daftar hadir</h3>
-              {!group.kpm.length && <p>Tambahkan KPM terlebih dahulu.</p>}
+              {!members(edit).length && <p>Tambahkan KPM terlebih dahulu.</p>}
               {members(edit).map((k) => (
                 <label key={k.id}>
                   {k.nama} · {k.desa}
@@ -238,7 +244,7 @@ export default function P2K2({
           <div className="actions">
             <button
               disabled={
-                busy || (edit.status === "Terlaksana" && !group.kpm.length)
+                busy || (edit.status === "Terlaksana" && !members(edit).length)
               }
             >
               Simpan kegiatan
@@ -337,6 +343,11 @@ export default function P2K2({
                       {r.tanggal.split("-").reverse().join("/")} · {r.status}
                     </b>
                     <h3>{r.materi}</h3>
+                    {r.grup_lama && (
+                      <p>
+                        {r.grup_lama} · {members(r).length} peserta pertemuan
+                      </p>
+                    )}
                     {r.tempat}
                     {r.status === "Terlaksana" && (
                       <>

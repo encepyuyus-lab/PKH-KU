@@ -571,7 +571,7 @@ function App() {
         </aside>
         <div className="login">
           <h1>{signup ? "Daftar akun" : "Masuk ke PKH-KU"}</h1>
-          {!signup && <p>Gunakan email dan kata sandi akun Anda.</p>}
+          {!signup && <p>Gunakan username lama atau email akun Anda.</p>}
           {signup && (
             <p>
               Setelah verifikasi email, masuk dan sampaikan ID akun kepada
@@ -598,10 +598,22 @@ function App() {
                   if (!result.error) setSignup(false);
                   return;
                 }
-                const r = await client.auth.signInWithPassword({
-                  email: String(data.get("email")),
-                  password: String(data.get("password")),
-                });
+                const username = String(data.get("email")).trim();
+                const password = String(data.get("password"));
+                const r = username.includes("@")
+                  ? await client.auth.signInWithPassword({
+                      email: username,
+                      password,
+                    })
+                  : await (async () => {
+                      const result = await client.functions.invoke(
+                        "masuk-lama",
+                        { body: { username, password } },
+                      );
+                      if (result.error || !result.data?.access_token)
+                        return { error: true };
+                      return client.auth.setSession(result.data);
+                    })();
                 setError(
                   r.error ? "Gagal masuk. Periksa akun dan koneksi." : "",
                 );
@@ -613,10 +625,13 @@ function App() {
             }}
           >
             <label>
-              Email
+              {signup ? "Email" : "Username atau email"}
               <input
-                placeholder="nama@email.com"
-                type="email"
+                placeholder={
+                  signup ? "nama@email.com" : "Username lama atau email"
+                }
+                autoCapitalize="none"
+                type={signup ? "email" : "text"}
                 name="email"
                 required
                 autoComplete="username"

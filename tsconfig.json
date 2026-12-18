@@ -7,5 +7,6 @@
     "strict": true,
     "skipLibCheck": true,
     "types": ["vite/client"]
-  }
+  },
+  "exclude": ["supabase/functions"]
 }
