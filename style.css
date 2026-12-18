@@ -472,3 +472,55 @@ aside .brand img {
     font-size: 23px;
   }
 }
+.meet .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0;
+}
+.meet label,
+section form label {
+  display: grid;
+  gap: 5px;
+  margin-bottom: 12px;
+  min-width: 0;
+}
+.meet input,
+.meet select,
+section form input {
+  width: 100%;
+  min-width: 0;
+}
+.meet h3 {
+  margin: 14px 0 6px;
+}
+.meet .report button {
+  display: block;
+  margin-top: 14px;
+}
+.meet .report section {
+  background: white;
+}
+@media print {
+  body:has(.printing) {
+    background: white;
+  }
+  body:has(.printing) *:not(:has(.printing), .printing, .printing *) {
+    display: none !important;
+  }
+  body:has(.printing) :is(article, .panel, details) {
+    border: none;
+    padding: 0;
+    margin: 0;
+    box-shadow: none;
+    max-width: none;
+    width: 100%;
+  }
+  .printing > :not(.report),
+  .printing button {
+    display: none !important;
+  }
+  .printing section {
+    break-inside: avoid;
+  }
+}

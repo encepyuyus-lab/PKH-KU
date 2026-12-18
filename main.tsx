@@ -1,3 +1,4 @@
+import P2K2 from "./P2K2";
 import "@fontsource-variable/plus-jakarta-sans/index.css";
 import {
   Users,
@@ -21,7 +22,11 @@ const env = import.meta.env;
 const client =
   env.VITE_SUPABASE_URL && env.VITE_SUPABASE_PUBLISHABLE_KEY
     ? createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_PUBLISHABLE_KEY, {
-        auth: { persistSession: true, storage: window.sessionStorage, autoRefreshToken: true },
+        auth: {
+          persistSession: true,
+          storage: window.sessionStorage,
+          autoRefreshToken: true,
+        },
       })
     : null;
 type Person = { id: string; nama: string; aktif: boolean; akun: string };
@@ -30,7 +35,7 @@ type Group = {
   nama: string;
   ketua: string | null;
   pendamping_id: string;
-  kpm: { nama: string; desa: string; bantuan: string }[];
+  kpm: { id: string; nama: string; desa: string; bantuan: string }[];
 };
 const uuid =
   "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
@@ -50,7 +55,7 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
       db.from("pendamping").select("id,nama,aktif,akun").order("nama"),
       db
         .from("kelompok")
-        .select("id,nama,ketua,pendamping_id,kpm(nama,desa,bantuan)")
+        .select("id,nama,ketua,pendamping_id,kpm(id,nama,desa,bantuan)")
         .order("nama"),
     ]);
     const failed = a.error || p.error || g.error;
@@ -397,6 +402,7 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
                             <button disabled={busy}>Simpan akses</button>
                           </form>
                         </details>
+                        <P2K2 db={db} group={g} owner={owner.nama} />
                         <details>
                           <summary>Tambah KPM</summary>
                           <form
@@ -435,11 +441,61 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
                         </details>
                       </>
                     )}
-                    {rows.map((k, i) => (
-                      <section key={i}>
+                    {rows.map((k) => (
+                      <section key={k.id}>
                         <b>{k.nama}</b>
                         <br />
                         {[k.desa, k.bantuan].filter(Boolean).join(" · ")}
+                        {owner?.id === g.pendamping_id && (
+                          <details>
+                            <summary>Edit KPM</summary>
+                            <form
+                              key={JSON.stringify(k)}
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                const form = e.currentTarget;
+                                const values = new FormData(form);
+                                const field = (name: string) =>
+                                  String(values.get(name) ?? "").trim();
+                                if (field("nama"))
+                                  void save(
+                                    db
+                                      .from("kpm")
+                                      .update({
+                                        nama: field("nama"),
+                                        desa: field("desa"),
+                                        bantuan: field("bantuan"),
+                                      })
+                                      .eq("id", k.id)
+                                      .select("id")
+                                      .single(),
+                                  );
+                              }}
+                            >
+                              <label>
+                                Nama KPM
+                                <input
+                                  name="nama"
+                                  defaultValue={k.nama}
+                                  required
+                                  maxLength={150}
+                                />
+                              </label>
+                              <label>
+                                Desa
+                                <input name="desa" defaultValue={k.desa} />
+                              </label>
+                              <label>
+                                Jenis bantuan
+                                <input
+                                  name="bantuan"
+                                  defaultValue={k.bantuan}
+                                />
+                              </label>
+                              <button disabled={busy}>Simpan perubahan</button>
+                            </form>
+                          </details>
+                        )}
                       </section>
                     ))}
                   </details>
@@ -495,7 +551,9 @@ function App() {
             const { error } = await client.auth.signOut({ scope: "local" });
             if (error) throw error;
           } catch {
-            window.alert("Belum berhasil keluar. Periksa koneksi dan coba lagi.");
+            window.alert(
+              "Belum berhasil keluar. Periksa koneksi dan coba lagi.",
+            );
           }
         }}
       />

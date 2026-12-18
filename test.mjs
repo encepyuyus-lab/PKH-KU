@@ -65,6 +65,38 @@ await assert.rejects(db.query("insert into admin_pusat values(auth.uid())"), {
 });
 assert.equal((await assign(2)).rows.length, 0);
 assert.equal((await assign(1)).rows.length, 1);
+const record = (group) =>
+  db.query(
+    "insert into p2k2(kelompok_id,tanggal,materi,tempat,status,presensi) select $1,current_date,'Materi','Balai','Terlaksana',jsonb_object_agg(id,'Hadir') from kpm",
+    [id(group)],
+  );
+await record(1);
+assert.equal(await count("p2k2"), 1);
+await assert.rejects(db.query("update p2k2 set presensi='{}'"));
+await assert.rejects(
+  db.query("update p2k2 set status='Dibatalkan',presensi='{}'"),
+);
+await db.query("update p2k2 set tempat='Desa'");
+assert.equal((await db.query("select versi from p2k2")).rows[0].versi, 2);
+assert.equal(
+  (await db.query("update kpm set desa='Uji' returning id")).rows.length,
+  2,
+);
+await login(2);
+assert.equal(await count("p2k2"), 0);
+await assert.rejects(
+  db.query(
+    "insert into p2k2(kelompok_id,tanggal,materi,tempat,status) values ($1,current_date,'X','Y','Terjadwal')",
+    [id(1)],
+  ),
+  { code: "42501" },
+);
+await login(4);
+assert.equal(await count("p2k2"), 0);
+assert.equal(
+  (await db.query("update kpm set nama='X' returning id")).rows.length,
+  0,
+);
 await login(4);
 assert.equal(await count("kelompok"), 1);
 assert.equal(await count("kpm"), 2);
