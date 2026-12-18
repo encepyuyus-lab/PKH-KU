@@ -5,7 +5,7 @@ Aplikasi PKH-KU berbagai akun pendamping
 Gunakan Node 24 dan npm ci. Salin .env.example menjadi .env.local dan isi URL serta publishable key Supabase. Jangan gunakan service role. Jalankan npm test, npm run build dan npm run dev. Untuk proyek baru saja, terapkan berkas SQL di supabase/migrations secara berurutan. Jangan jalankan ulang migrasi yang sudah tercatat.
 
 ## Pengaturan akses
-1. Atur Site URL Auth sesuai alamat aplikasi uji dan pastikan pendaftaran email serta konfirmasi email diaktifkan. Daftar, verifikasi email, kemudian masuk. Sesi berakhir saat halaman dimuat ulang.
+1. Atur Site URL Auth sesuai alamat aplikasi uji dan pastikan pendaftaran email serta konfirmasi email diaktifkan. Daftar, verifikasi email, kemudian masuk. Sesi tetap aktif saat halaman dimuat ulang di tab yang sama. Tekan Keluar setelah selesai.
 2. Pemilik proyek memilih Admin Pusat pertama. Verifikasi identitas dan email di Authentication → Users. Di Table Editor → admin_pusat tambahkan satu baris dengan akun diisi UUID pengguna yang sudah diverifikasi. Jangan memberikan peran otomatis kepada pendaftar pertama.
 3. Pengguna tanpa tugas melihat ID akun sendiri. Sampaikan ID secara pribadi. Periksa identitas dan ID sebelum memberi akses. Admin Pusat mendaftarkan pendamping dan mengaktifkan atau menonaktifkan profil. Peran admin saja tidak memberi akses baca KPM.
 4. Pendamping dapat menambah kelompok dan KPM. Buka kelompok untuk memasukkan ID ketua. Mengganti ID memindahkan akses dan mengosongkannya melepas akses. Satu akun ketua hanya bisa ditautkan ke satu kelompok. Gunakan akun terpisah untuk tiap peran.

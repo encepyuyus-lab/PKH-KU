@@ -21,7 +21,7 @@ const env = import.meta.env;
 const client =
   env.VITE_SUPABASE_URL && env.VITE_SUPABASE_PUBLISHABLE_KEY
     ? createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_PUBLISHABLE_KEY, {
-        auth: { persistSession: false },
+        auth: { persistSession: true, storage: window.sessionStorage, autoRefreshToken: true },
       })
     : null;
 type Person = { id: string; nama: string; aktif: boolean; akun: string };
@@ -470,7 +470,7 @@ function App() {
   const [show, setShow] = useState(false);
   const [signup, setSignup] = useState(false);
   const [sending, setSending] = useState(false);
-  const [uid, setUid] = useState("");
+  const [uid, setUid] = useState<string | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
     const sub = client?.auth.onAuthStateChange((_, s) =>
@@ -482,14 +482,21 @@ function App() {
     return (
       <p>Proyek Supabase belum terhubung. Lihat README untuk konfigurasi.</p>
     );
+  if (uid === null) return <p role="status">Memulihkan sesi…</p>;
   if (uid)
     return (
       <Dashboard
         uid={uid}
         key={uid}
-        logout={() => {
-          setUid("");
-          void client.auth.signOut({ scope: "local" });
+        logout={async () => {
+          setSignup(false);
+          setError("");
+          try {
+            const { error } = await client.auth.signOut({ scope: "local" });
+            if (error) throw error;
+          } catch {
+            window.alert("Belum berhasil keluar. Periksa koneksi dan coba lagi.");
+          }
         }}
       />
     );
