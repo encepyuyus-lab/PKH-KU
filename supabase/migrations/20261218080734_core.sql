@@ -27,11 +27,29 @@ grant insert (pendamping_id,nama) on public.kelompok to authenticated;
 create policy profil on public.pendamping for select to authenticated
  using (akun=(select auth.uid()) and aktif);
 create policy kelompok_baca on public.kelompok for select to authenticated
- using (pendamping_id in (select id from public.pendamping));
+ using (exists (
+   select 1 from public.pendamping p
+   where p.id = kelompok.pendamping_id
+     and p.akun = (select auth.uid()) and p.aktif
+ ));
 create policy kelompok_buat on public.kelompok for insert to authenticated
- with check (pendamping_id in (select id from public.pendamping));
+ with check (exists (
+   select 1 from public.pendamping p
+   where p.id = kelompok.pendamping_id
+     and p.akun = (select auth.uid()) and p.aktif
+ ));
 create policy kpm_baca on public.kpm for select to authenticated
- using (kelompok_id in (select id from public.kelompok));
+ using (exists (
+   select 1 from public.kelompok g
+   join public.pendamping p on p.id = g.pendamping_id
+   where g.id = kpm.kelompok_id
+     and p.akun = (select auth.uid()) and p.aktif
+ ));
 grant insert (kelompok_id,nama,desa,bantuan) on public.kpm to authenticated;
 create policy kpm_buat on public.kpm for insert to authenticated
- with check (kelompok_id in (select id from public.kelompok));
+ with check (exists (
+   select 1 from public.kelompok g
+   join public.pendamping p on p.id = g.pendamping_id
+   where g.id = kpm.kelompok_id
+     and p.akun = (select auth.uid()) and p.aktif
+ ));

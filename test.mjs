@@ -1,12 +1,12 @@
 import {PGlite} from '@electric-sql/pglite'
-import {readFileSync} from 'node:fs'
+import {readFileSync,readdirSync} from 'node:fs'
 import assert from 'node:assert/strict'
 const db=new PGlite()
 await db.exec(`create role anon; create role authenticated; create schema auth;
 create table auth.users(id uuid primary key);
 create function auth.uid() returns uuid language sql as $$ select current_setting('test.uid')::uuid $$;
 grant usage on schema auth to authenticated;`)
-await db.exec(readFileSync('supabase/migrations/20261218000100_core.sql','utf8'))
+for (const file of readdirSync('supabase/migrations').sort()) await db.exec(readFileSync('supabase/migrations/'+file,'utf8'))
 const id=n=>'00000000-0000-4000-8000-00000000000'+n
 for(let n of [1,2]) await db.exec(`insert into auth.users values ('${id(n)}');
 insert into pendamping values ('${id(n)}','${id(n)}','P${n}',true);
