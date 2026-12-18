@@ -988,6 +988,13 @@ body.role-pendamping-nav #mainBottomNav button[data-role="KETUA"]{display:none!i
       </div>
       <div class="panel">
         <h3>Bukti Foto Kegiatan</h3>
+        <div class="field"><label for="p2TimeMode">Sumber waktu EXIF</label>
+        <select id="p2TimeMode" onchange="selectP2Time()">
+          <option value="phone">Jam HP saat foto dipilih</option>
+          <option value="original">Waktu kamera asli atau waktu file</option>
+        </select>
+        <small>Jam HP dibaca sekali saat foto dipilih. Jika jam HP berubah, pilih ulang foto. Jadwal pada watermark mengikuti formulir kegiatan.</small>
+        <div id="p2TimePreview" role="status" style="white-space:pre-line;font-weight:600"></div></div>
         <p class="muted">Kedua unduhan memuat koordinat kegiatan, termasuk foto tanpa watermark. Bagikan hanya kepada pihak berwenang. Foto dapat diambil langsung dengan kamera atau dipilih dari galeri. Kedua pilihan tetap diberi watermark geotagging saat disimpan. Aktifkan izin lokasi GPS.</p>
         <div class="actions" style="flex-wrap:wrap">
           <label class="btn secondary" style="display:inline-block">📷 Ambil Foto Kegiatan
@@ -2835,13 +2842,28 @@ function saveP2K2MapLocation(){
  closeP2K2LocationPicker();status('p2Status','Lokasi manual berhasil disimpan untuk foto P2K2.','ok');
 }
 let photoSequence=0;
+function selectP2Time(){
+ const meta=p2k2CaptureMeta;
+ if(!meta)return;
+ Object.assign(meta,window.p2Exif.photoTime($('p2TimeMode').value,meta.phone,meta.fallbackTime,meta.originalTime));
+ const schedule={date:$('p2Date').value,start:$('p2Start').value,end:$('p2End').value};
+ const fits=window.p2Exif.withinSchedule(meta,schedule);
+ const preview=$('p2TimePreview');
+ preview.style.color=fits?'#00523d':'#a33a0d';
+ preview.textContent='EXIF hasil · '+meta.date+' '+meta.time+' UTC'+meta.offset+' ('+meta.source+')'+
+ (meta.cameraTime?'\nWaktu kamera asal · '+meta.cameraTime:'')+
+ (fits?'':'\nPeriksa kembali. Waktu EXIF berada di luar jadwal kegiatan pada watermark (WIB).');
+}
+for(const id of ['p2Date','p2Start','p2End'])$(id).addEventListener('change',selectP2Time);
+
 async function captureP2K2Photo(input){
  if(p2SaveInFlight)return;
  const file=input.files&&input.files[0];if(!file)return;
  if(!file.type.startsWith('image/')){status('p2Status','File yang dipilih bukan gambar.','err');return;}
  let schedule;
  try{schedule=getP2K2PhotoSchedule_();}catch(e){input.value='';status('p2Status',e.message,'err');return;}
- const sequence=++photoSequence;
+ const sequence=++photoSequence,chosenAt=new Date();
+ $('p2TimePreview').textContent='';
  $('p2PhotoPreview').removeAttribute('src');$('p2PhotoPreview').style.display='none';
  p2k2Photo=null;p2k2PhotoSource=null;p2k2PhotoSchedule=null;p2k2CaptureMeta=null;
  p2k2GalleryExports=null;$('p2PhotoDownloadPanel').style.display='none';
@@ -2852,17 +2874,17 @@ async function captureP2K2Photo(input){
   if(!$('p2DeviceMake').value.trim())$('p2DeviceMake').value=detectedDevice.make;
   if(!$('p2DeviceModel').value.trim()||$('p2DeviceModel').value==='Model tidak terdeteksi')$('p2DeviceModel').value=detectedDevice.model;
   // Jam perangkat dibaca langsung dari browser. Pengaturan manual HP tetap dihormati.
-  // Untuk foto galeri, utamakan waktu pemotretan EXIF; fallback ke waktu file, lalu waktu perangkat.
+  // Waktu kamera dapat dipilih terpisah dari jam perangkat.
   const fromFile=input.id!=='p2Camera' && file.lastModified>0;
-  const fallback=fromFile?new Date(file.lastModified):new Date();
+  const fallback=fromFile?new Date(file.lastModified):chosenAt;
   const local=p2LocalDateTime_(exif.date?new Date(exif.date+'T'+exif.time):fallback);
   const make=exif.make||$('p2DeviceMake').value.trim();
   const model=exif.model||$('p2DeviceModel').value.trim();
   if(!make||!model||/tidak terdeteksi/i.test(model))throw new Error('Isi merek dan model HP pemroses pada bagian foto P2K2.');
   const deviceSource=exif.make&&exif.model?'EXIF kamera':exif.make||exif.model?'EXIF dan HP pemroses':'HP pemroses';
   p2k2CaptureMeta={...exif,make,model,deviceSource,originalMake:exif.make,originalModel:exif.model,
-   source:exif.date?(exif.offset?'EXIF':'EXIF + zona perangkat'):(fromFile?'Waktu file':'Waktu perangkat'),
-   date:exif.date||local.date,time:exif.time||local.time,offset:exif.offset||local.offset};
+   phone:p2LocalDateTime_(chosenAt),fallbackTime:local,originalTime:{date:exif.date,time:exif.time,offset:exif.offset}};
+  selectP2Time();
   // Sumber lokasi dipilih eksplisit: GPS realtime perangkat atau koordinat manual.
   p2k2GeoSource=($('p2LocationMode')&&$('p2LocationMode').value)||'auto';
   if(p2k2GeoSource==='manual'){
@@ -2884,7 +2906,7 @@ async function captureP2K2Photo(input){
    p2k2PhotoSource={mime:'image/jpeg',base64:originalBase64,width:img.naturalWidth,height:img.naturalHeight,originalBytes:window.p2Exif.byteCount(originalBase64)};
    p2k2PhotoSchedule={date:schedule.date,start:schedule.start,end:schedule.end};
    $('p2PhotoPreview').src=ev.target.result;$('p2PhotoPreview').style.display='block';
-   $('p2GeoStatus').textContent=(p2k2Geo.source==='MANUAL'?'Lokasi manual siap: ':'GPS realtime siap: ')+p2k2Geo.lat.toFixed(6)+', '+p2k2Geo.lng.toFixed(6)+'. Waktu foto: '+p2k2CaptureMeta.date+' '+p2k2CaptureMeta.time+' '+p2k2CaptureMeta.offset+' ('+p2k2CaptureMeta.source+'). Identitas perangkat: '+p2k2CaptureMeta.make+' '+p2k2CaptureMeta.model+' ('+p2k2CaptureMeta.deviceSource+'). Lokasi, waktu, dan identitas perangkat akan disematkan pada foto.';
+   $('p2GeoStatus').textContent=(p2k2Geo.source==='MANUAL'?'Lokasi manual siap: ':'GPS realtime siap: ')+p2k2Geo.lat.toFixed(6)+', '+p2k2Geo.lng.toFixed(6)+'. Identitas perangkat: '+p2k2CaptureMeta.make+' '+p2k2CaptureMeta.model+' ('+p2k2CaptureMeta.deviceSource+'). Lokasi, waktu, dan identitas perangkat akan disematkan pada foto.';
   };img.onerror=()=>{if(sequence!==photoSequence)return;p2k2Photo=null;p2k2PhotoSource=null;status('p2Status','Foto tidak dapat dibaca. Silakan pilih foto lain.','err');};img.src=ev.target.result;};
   reader.onerror=()=>sequence===photoSequence&&status('p2Status','Foto gagal dibaca. Silakan pilih ulang.','err');reader.readAsDataURL(file);
  }catch(e){if(sequence!==photoSequence)return;p2k2Photo=null;p2k2PhotoSource=null;p2k2Geo=null;p2k2PhotoSchedule=null;p2k2CaptureMeta=null;status('p2Status',e.message,'err');}
@@ -2955,7 +2977,7 @@ function resetP2K2AttendanceFormAfterSave(){
  $('p2AttendanceList').textContent='Pilih kelompok untuk memuat peserta.';
  $('p2PhotoPreview').removeAttribute('src');$('p2PhotoPreview').style.display='none';
  $('p2GeoStatus').textContent='Pilih sumber lokasi otomatis/realtime atau manual. Pengaturan berlaku untuk kamera dan galeri.';
- $('p2Camera').value='';$('p2Gallery').value='';
+ $('p2Camera').value='';$('p2Gallery').value='';$('p2TimePreview').textContent='';
  $('p2SaveBtn').disabled=false;
 }
 async function saveP2K2Ui(){
@@ -2994,6 +3016,9 @@ async function saveP2K2Ui(){
   if(!p2k2PhotoSource||!p2k2Geo)throw new Error('Pilih atau ambil foto kegiatan, lalu pastikan izin lokasi GPS aktif agar watermark geotagging dapat dibuat.');
   if(!p2k2CaptureMeta)throw new Error('Waktu pengambilan foto dari HP belum terbaca. Pilih ulang foto.');
   if(!p2k2PhotoSchedule||p2k2PhotoSchedule.date!==currentPhotoSchedule.date||p2k2PhotoSchedule.start!==currentPhotoSchedule.start||p2k2PhotoSchedule.end!==currentPhotoSchedule.end)throw new Error('Tanggal atau jam kegiatan berubah setelah foto dipilih. Pilih ulang foto agar waktu dan GPS sesuai dengan formulir.');
+  selectP2Time();
+  if(!window.p2Exif.withinSchedule(p2k2CaptureMeta,currentPhotoSchedule)&&!confirm($('p2TimePreview').textContent+'\nTetap simpan dengan waktu ini?'))return;
+  $('p2TimeMode').disabled=true;
   const geo={...p2k2Geo},source=p2k2PhotoSource;
   await buildP2K2WatermarkedPhoto();
   // EXIF Make/Model dicatat sebagai kamera asli bila tersedia; jika tidak, gunakan
@@ -3019,7 +3044,7 @@ async function saveP2K2Ui(){
   };
   const latest=getP2K2PhotoSchedule_();
   if(latest.date!==currentPhotoSchedule.date||latest.start!==currentPhotoSchedule.start||latest.end!==currentPhotoSchedule.end||moduleName!==$('p2Module').value.trim()||JSON.stringify(groupIds)!==JSON.stringify(Array.from(document.querySelectorAll('.p2-group-check:checked'),o=>o.value)))throw Error('Rincian kegiatan berubah. Periksa dan simpan ulang.');
-  const data={groupIds, moduleName,desa:$('p2Desa').value,kecamatan:$('p2Kecamatan').value,meetingDate:$('p2Date').value,startTime:$('p2Start').value,endTime:$('p2End').value,officer:$('p2Officer').value,nip:$('p2Nip').value,kopName:[$('p2KopLine1').value,$('p2KopLine2').value,$('p2KopLine3').value].map(v=>v.trim()).filter(Boolean).join('\n'),kopAddress:$('p2KopAddress').value,logo:p2k2Logo,attendees,activityPhoto:p2k2Photo,geo:p2k2Geo};
+  const data={groupIds, moduleName,desa:$('p2Desa').value,kecamatan:$('p2Kecamatan').value,meetingDate:$('p2Date').value,startTime:$('p2Start').value,endTime:$('p2End').value,officer:$('p2Officer').value,nip:$('p2Nip').value,kopName:[$('p2KopLine1').value,$('p2KopLine2').value,$('p2KopLine3').value].map(v=>v.trim()).filter(Boolean).join('\n'),kopAddress:$('p2KopAddress').value,logo:p2k2Logo,attendees,activityPhoto:p2k2Photo,geo:p2k2Geo,waktuFoto:{tanggal:meta.date,jam:meta.time,zona:meta.offset,sumber:meta.source,kamera:meta.cameraTime}};
   status('p2Status','Menyimpan kegiatan, foto, dan paraf...','');
   const r=await callServer('saveP2K2Meeting',token,data);
   p2k2GalleryExports=galleryExports;
@@ -3028,7 +3053,7 @@ async function saveP2K2Ui(){
   status('p2Status',r.message+' Nomor: '+r.meetingId,'ok');
   try{await loadP2ScheduleList();}catch(refreshError){}
  }catch(e){status('p2Status',e.message,'err');}
- finally{p2SaveInFlight=false;btn.disabled=false;}
+ finally{p2SaveInFlight=false;btn.disabled=false;$('p2TimeMode').disabled=false;}
 }
 function buildP2K2PrintContent(){
  if(!p2k2Participants.length)throw new Error('Pilih kelompok dan muat daftar KPM terlebih dahulu.');

@@ -170,6 +170,7 @@ export async function p2k2(
         nip: a.nip,
         foto: image(d.activityPhoto),
         geo: d.geo,
+        waktuFoto: d.waktuFoto,
       };
       if (JSON.stringify(bukti).length > 2380000)
         throw Error("Ukuran dokumentasi terlalu besar.");

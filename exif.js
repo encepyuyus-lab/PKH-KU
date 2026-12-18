@@ -188,7 +188,9 @@ function segment(meta, geo, original) {
     ascii(0x9010, offset),
     ascii(0x9011, offset),
     ascii(0x9012, offset),
-    ...(meta.camera || []),
+    ...(meta.camera || []).filter(
+      ([tag]) => tag !== 0x9291 || meta.source.startsWith("EXIF"),
+    ),
   ];
   const gps = [
     [0, 1, 4, [2, 3, 0, 0]],
@@ -228,7 +230,8 @@ function segment(meta, geo, original) {
         " | device: " +
         meta.deviceSource +
         " | location: " +
-        geo.source,
+        geo.source +
+        (meta.cameraTime ? " | camera original: " + meta.cameraTime : ""),
     ),
   ];
   const exStart = 8 + 6 + 12 * (root.length + 2),
@@ -294,4 +297,28 @@ export function byteCount(s) {
     Math.floor((s.length * 3) / 4) -
     (s.endsWith("==") ? 2 : s.endsWith("=") ? 1 : 0)
   );
+}
+
+// Jam HP dibekukan saat foto dipilih. Waktu kamera sumber tetap dicatat terpisah.
+export function photoTime(mode, phone, fileTime, original) {
+  const cameraTime = original.date
+    ? [original.date, original.time, original.offset].filter(Boolean).join(" ")
+    : "";
+  if (mode === "phone")
+    return { ...phone, source: "Jam HP saat dipilih", cameraTime };
+  if (cameraTime)
+    return {
+      date: original.date,
+      time: original.time,
+      offset: original.offset || fileTime.offset,
+      source: original.offset ? "EXIF" : "EXIF + zona perangkat",
+      cameraTime,
+    };
+  return { ...fileTime, source: "Waktu file/perangkat", cameraTime };
+}
+export function withinSchedule(meta, schedule) {
+  const t = Date.parse(meta.date + "T" + meta.time + meta.offset);
+  const start = Date.parse(schedule.date + "T" + schedule.start + ":00+07:00");
+  const end = Date.parse(schedule.date + "T" + schedule.end + ":00+07:00");
+  return t >= start && t < end + 60000;
 }
