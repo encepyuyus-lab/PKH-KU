@@ -171,6 +171,78 @@ await action("kirim", {
   bagian: "4",
   data: { pkh: 50000, bpnt: 0 },
 });
+const proof = (ids) =>
+  db.query("select public.bukti_laporan($1) b", [ids]).then((r) => r.rows[0].b);
+const metadata = (tipo) =>
+  db
+    .query("select public.info_bukti($1,'2026-12',$2) b", [id(1), tipo])
+    .then((r) => r.rows[0].b);
+const kr = Object.keys(await metadata("K"))[0],
+  rr = Object.keys(await metadata("R"))[0];
+assert.equal((await metadata("K"))[kr].k, true);
+for (const u of [1, 2, 3, 4]) {
+  await login(u);
+  const media = await proof([kr, rr]);
+  if ([1, 4].includes(u)) {
+    assert.equal(media[kr].komitmen, foto);
+    assert.equal(media[rr].pkh, foto);
+    assert.equal(media[rr].bpnt, undefined);
+  } else assert.deepEqual(media, {});
+}
+assert.deepEqual(await proof(Array(13).fill(kr)), {});
+// Bukti gabungan hanya dipakai ketika sumber lama memang menunjuknya.
+await db.exec("begin;reset role");
+await db.query("update kelompok set ref_lama='grup-uji' where id=$1", [id(1)]);
+await db.query("update kpm set ref_lama='kpm-uji' where id=$1", [kid]);
+await db.query(
+  "update pkh_private.laporan set foto=null,sumber='REKONSILIASI_PENCAIRAN:uji',data=$2 where id=$1",
+  [rr, { pkh: "1,2", bpnt: 200 }],
+);
+const source = ["uji", "kpm-uji", "grup-uji"];
+source[10] = "bersama";
+await db.query(
+  "insert into pkh_private.sumber values ('REKONSILIASI_PENCAIRAN',2,$1)",
+  [JSON.stringify(source)],
+);
+for (const [key, value] of [
+  ["bersama", "AA=="],
+  ["pkh", "Ag=="],
+  ["bpnt", "AQ=="],
+]) {
+  await db.query(
+    "insert into pkh_private.media_migrasi select encode(sha256(convert_to($1,'UTF8')),'hex'),encode(sha256(decode($2,'base64')),'hex'),decode($2,'base64')",
+    [key, value],
+  );
+}
+await db.query("insert into pkh_private.profil values($1,'{}',$2)", [
+  id(4),
+  foto,
+]);
+await login(1);
+assert.equal(
+  (await db.query("select public.foto_ketua_saya() p")).rows[0].p[id(1)],
+  foto,
+);
+assert.equal((await proof([rr]))[rr].bersama, true);
+await db.exec("reset role");
+source[17] = "pkh";
+source[19] = "bpnt";
+await db.query(
+  "update pkh_private.sumber set isi=$1 where tab='REKONSILIASI_PENCAIRAN' and baris=2",
+  [JSON.stringify(source)],
+);
+await login(4);
+const separate = (await proof([rr]))[rr];
+assert.equal(separate.pkh, "data:image/jpeg;base64,Ag==");
+assert.equal(separate.bpnt, "data:image/jpeg;base64,AQ==");
+assert.equal(separate.bersama, false);
+await login(2);
+assert.deepEqual(
+  (await db.query("select public.foto_ketua_saya() p")).rows[0].p,
+  {},
+);
+assert.deepEqual(await proof([rr]), {});
+await db.exec("rollback");
 const totals = async () =>
   (await db.query("select public.ringkas_rekon('2026-12') t")).rows[0].t;
 assert.equal((await totals()).length, 1);

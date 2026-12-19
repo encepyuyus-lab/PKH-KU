@@ -831,7 +831,7 @@ body.role-pendamping-nav #mainBottomNav button[data-role="KETUA"]{display:none!i
 }
 </style></head>
 <body>
-<header><div class="inner"><img class="brand-mark" src="/pkh-ku.svg" alt="Logo PKH-KU"><div class="brand-copy"><div class="brand-kicker"><small>APLIKASI</small></div><h1>PKH-KU</h1><p>Sistem Informasi Pengelolaan Data dan Layanan PKH</p></div><img class="brand-profile" src="/pkh-ku.svg" alt="Logo Kementerian Sosial Republik Indonesia"><div class="brand-actions"><button type="button" class="about-app-btn about-app-icon-only" onclick="openPkhKuAbout()" aria-label="Informasi Aplikasi PKH-KU" title="Informasi Aplikasi"><span class="about-app-icon" aria-hidden="true">📢</span></button><span class="brand-version-top">v118.10</span></div></div></header>
+<header><div class="inner"><img class="brand-mark" src="/pkh-ku.svg" alt="Logo PKH-KU"><div class="brand-copy"><div class="brand-kicker"><small>APLIKASI</small></div><h1>PKH-KU</h1><p>Sistem Informasi Pengelolaan Data dan Layanan PKH</p></div><img class="brand-profile" src="/pkh-ku.svg" alt="Logo Kementerian Sosial Republik Indonesia"><div class="brand-actions"><button type="button" class="about-app-btn about-app-icon-only" onclick="openPkhKuAbout()" aria-label="Informasi Aplikasi PKH-KU" title="Informasi Aplikasi"><span class="about-app-icon" aria-hidden="true">📢</span></button><span class="brand-version-top">v118.11</span></div></div></header>
 <div id="pkhKuAboutModal" class="pkhku-about-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pkhKuAboutTitle" onclick="if(event.target===this)closePkhKuAbout()">
  <div class="pkhku-about-card">
   <div class="pkhku-about-head">
@@ -1859,7 +1859,7 @@ function renderCommitOverview(){
   const photoStrip=photoReports.length
     ? `<div class="commit-photo-strip" aria-label="Foto komitmen tersimpan">${photoReports.map((p)=>`<div class="commit-photo-item" title="Foto ${esc(p.component||'komponen')}"><img class="commit-photo-thumb commit-proof-photo" data-report-id="${esc(p.reportId)}" loading="lazy" alt="Foto ${esc(p.component||'komponen')}"><span class="commit-photo-label">${esc(p.component||'Foto')}</span></div>`).slice(0,4).join('')}${photoReports.length>4?`<span class="commit-photo-more">+${photoReports.length-4} foto</span>`:''}</div>`
     : `<div class="muted" style="font-size:10px;margin-top:5px">Belum ada foto komitmen tersimpan</div>`;
-  const reportDetails=(r.submittedReports||[]).map(p=>`<div class="muted" style="margin-top:7px;padding:8px;background:#f8f5e8;border-radius:8px"><b>${esc(p.component)}</b> — ${esc(p.result)} <button class="btn secondary" type="button" style="padding:5px 8px;min-height:30px;margin-left:5px" onclick="openCommitmentEditUi('${esc(p.reportId)}','${esc(r.kpmId)}','${esc(p.component)}','${esc(p.result)}','${esc(p.notes||'')}')">Edit Laporan</button>${p.messages&&p.messages.length?`<div style="color:#8a5700;margin-top:5px"><b>Pesan Pendamping:</b>${p.messages.map(m=>`<div>${esc(m.createdAt||'')} — ${esc(m.message)}</div>`).join('')}</div>`:''}</div>`).join('');
+  const reportDetails=(r.submittedReports||[]).map(p=>`<div class="muted" style="margin-top:7px;padding:8px;background:#f8f5e8;border-radius:8px"><b>${esc(p.component)}</b> — ${esc(p.result)} ${p.hasPhoto?'':'<span class="muted"> · Foto belum tersedia</span>'} <button class="btn secondary" type="button" style="padding:5px 8px;min-height:30px;margin-left:5px" onclick="openCommitmentEditUi('${esc(p.reportId)}','${esc(r.kpmId)}','${esc(p.component)}','${esc(p.result)}','${esc(p.notes||'')}')">Edit Laporan</button>${p.messages&&p.messages.length?`<div style="color:#8a5700;margin-top:5px"><b>Pesan Pendamping:</b>${p.messages.map(m=>`<div>${esc(m.createdAt||'')} — ${esc(m.message)}</div>`).join('')}</div>`:''}</div>`).join('');
   return `<div class="commit-kpm-row"><div class="info"><strong>${esc(r.name)}</strong><div class="muted">NIK: ${esc(r.nik)} • ${esc(r.assistance)}</div><div class="muted">${esc(progress)}</div>${photoStrip}${reportDetails}</div><span class="status-pill ${cls}">${label}</span><button class="btn secondary" type="button" onclick="chooseKpm('${esc(r.kpmId)}')">Pilih</button></div>`;
  }).join('');
  list.querySelectorAll('.commit-proof-photo').forEach(img=>queueCommitmentPhoto(img.dataset.reportId,img));
@@ -1931,7 +1931,7 @@ async function flushCommitmentPhotoBatch(){
    if(src)commitmentPhotoMemory[id]=src;
    images.forEach(img=>{
     if(!img||!img.isConnected)return;
-    if(src){img.src=src;img.alt='Foto bukti komitmen';img.dataset.loaded='1';}
+    if(src){img.src=src;img.alt='Foto bukti komitmen';img.style.cursor='zoom-in';img.onclick=()=>lihatBukti(img,result.sources?.[id]);img.dataset.loaded='1';}
     else img.alt='Foto komitmen tidak tersedia';
    });
   });
@@ -2021,7 +2021,7 @@ async function createGroupUi(){try{const username=$('gUsername').value.trim(),pa
 async function loadGroups(){const gs=await callServer('listGroups',token);renderGroups(gs);}
 function renderGroups(gs){
  const fallbackPhoto='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2272%22 height=%2272%22 viewBox=%220 0 72 72%22%3E%3Crect width=%2272%22 height=%2272%22 rx=%228%22 fill=%22%23eaf5ed%22/%3E%3Ccircle cx=%2236%22 cy=%2226%22 r=%2212%22 fill=%22%2388a995%22/%3E%3Cpath d=%22M12 66c2-14 11-22 24-22s22 8 24 22%22 fill=%22%2388a995%22/%3E%3C/svg%3E';
- $('groupList').innerHTML='<h3 style="font-size:15px">Daftar Kelompok</h3>'+gs.map(g=>`<div class="result group-result-row" style="align-items:center"><img class="group-chair-photo" src="${g.chairPhotoDataUrl||fallbackPhoto}" alt="Foto ${esc(g.chairName||'Ketua Kelompok')}" loading="lazy"><div class="info"><strong>${esc(g.groupName)} ${g.active?'':'<span class="pill" style="background:#fff0ee;color:#a52a20">NONAKTIF</span>'}</strong><div class="muted">${esc(g.chairName)} • Kp. ${esc(g.kampung||'-')} • Ds. ${esc(g.desa||'-')}</div><div class="muted">Username: ${esc(g.username||'-')} • ${esc(g.groupId)}</div></div><div class="row"><button class="btn secondary" onclick="openGroupEditUi('${esc(g.groupId)}')">Edit</button><button class="btn ${g.active?'secondary':''}" onclick="toggleGroupActiveUi('${esc(g.groupId)}',${g.active?'false':'true'})">${g.active?'Nonaktifkan':'Aktifkan'}</button></div></div>`).join('')||'<p class="muted">Belum ada kelompok.</p>';
+ $('groupList').innerHTML='<h3 style="font-size:15px">Daftar Kelompok</h3>'+gs.map(g=>`<div class="result group-result-row" style="align-items:center"><img class="group-chair-photo" src="${esc(g.chairPhotoDataUrl||fallbackPhoto)}" alt="Foto ${esc(g.chairName||'Ketua Kelompok')}" loading="lazy"><div class="info"><strong>${esc(g.groupName)} ${g.chairPhotoDataUrl?'':'<small class="muted"> · Foto ketua belum tersedia</small>'} ${g.active?'':'<span class="pill" style="background:#fff0ee;color:#a52a20">NONAKTIF</span>'}</strong><div class="muted">${esc(g.chairName)} • Kp. ${esc(g.kampung||'-')} • Ds. ${esc(g.desa||'-')}</div><div class="muted">Username: ${esc(g.username||'-')} • ${esc(g.groupId)}</div></div><div class="row"><button class="btn secondary" onclick="openGroupEditUi('${esc(g.groupId)}')">Edit</button><button class="btn ${g.active?'secondary':''}" onclick="toggleGroupActiveUi('${esc(g.groupId)}',${g.active?'false':'true'})">${g.active?'Nonaktifkan':'Aktifkan'}</button></div></div>`).join('')||'<p class="muted">Belum ada kelompok.</p>';
 }
 async function openGroupEditUi(groupId){
  try{
@@ -2123,24 +2123,72 @@ function changeKpmDirectoryPage(delta){
  renderKpmDirectoryPage_();
  const host=$('kpmDirectory');if(host)host.scrollIntoView({behavior:'smooth',block:'nearest'});
 }
-let pendampingReviewKpmId='';
+function driveBukti(id){
+ return /^[a-zA-Z0-9_-]{15,}$/.test(id||'')?'https://drive.google.com/open?id='+id:'';
+}
+function gambarBukti(host,label,src,id){
+ const fig=document.createElement('figure');fig.style.cssText='margin:10px 0;max-width:100%';
+ const caption=document.createElement('figcaption');caption.textContent=label;
+ fig.append(caption);
+ if(src){
+  const img=document.createElement('img');img.alt=label;img.src=src;img.className='review-report-photo';
+  img.style.cssText='display:block;max-width:100%;max-height:310px;object-fit:contain;margin:6px 0;border-radius:9px;cursor:zoom-in';
+  img.onclick=()=>lihatBukti(img,id);fig.append(img)
+ }else caption.textContent+=' · Foto belum tersedia';
+ const url=driveBukti(id);
+ if(url){
+ const link=document.createElement('a');link.href=url;link.rel='noopener noreferrer';link.target='_blank';link.textContent='Buka foto asli di Drive';fig.append(link)
+ }
+ host.append(fig)
+}
+function lihatBukti(img,id){
+ const dialog=document.createElement('dialog');dialog.style.cssText='width:min(92vw,900px);max-height:92vh;padding:14px;border:0;border-radius:14px';
+ const button=document.createElement('button');button.className='btn secondary';button.textContent='Tutup';button.onclick=()=>dialog.close();
+ const large=document.createElement('img');large.src=img.src;large.alt=img.alt;large.style.cssText='display:block;width:100%;max-height:75vh;object-fit:contain;margin:8px 0';
+ dialog.append(button,large);const url=driveBukti(id);if(url){const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Buka foto asli di Drive';dialog.append(link)}
+ dialog.onclose=()=>dialog.remove();document.body.append(dialog);dialog.showModal()
+}
+function tampilRekon(el,r){
+ el.replaceChildren();
+ if(r?.bersama){gambarBukti(el,el.dataset.pkh==='true'&&el.dataset.bpnt==='true'?'Bukti gabungan PKH dan BPNT':el.dataset.pkh==='true'?'Bukti PKH':'Bukti BPNT',r.pkh||r.bpnt,r.sumberP||r.sumberB);return}
+ if(el.dataset.pkh==='true')gambarBukti(el,'Bukti PKH',r?.pkh,r?.sumberP);
+ if(el.dataset.bpnt==='true')gambarBukti(el,'Bukti BPNT',r?.bpnt,r?.sumberB);
+ if(!el.childElementCount)el.textContent='Bukti tidak tersedia'
+}
+async function bukaBuktiRekon(el){
+ if(!el.open||el.dataset.loaded)return;
+ const host=el.querySelector('[data-bukti]'),id=host.dataset.bukti;
+ try{const rows=await callServer('getReportMedia',token,[id]);tampilRekon(host,rows[id]);el.dataset.loaded='true'}
+ catch{host.textContent='Foto gagal dimuat. Tutup dan buka kembali.'}
+}
+function slotRekon(r){
+ return '<div data-bukti="'+esc(r.reportId)+'" data-pkh="'+(r.pkhAmount>0)+'" data-bpnt="'+(r.bpntAmount>0)+'">Memuat bukti…</div>'
+}
+let pendampingReviewKpmId='',reviewRequest=0;
 async function openPendampingReportReview(kpmId){
- const panel=$('pendampingReportReview'),body=$('pendampingReportReviewBody');if(!panel||!body)return;
+ const panel=$('pendampingReportReview'),body=$('pendampingReportReviewBody');if(!panel||!body)return;const request=++reviewRequest;
  pendampingReviewKpmId=String(kpmId||'');panel.classList.remove('hidden');body.innerHTML='<p class="muted">Memuat laporan dan foto...</p>';panel.scrollIntoView({behavior:'smooth',block:'start'});
  try{
   const cp=$('filterPeriod').value||new Date().toISOString().slice(0,7),rp=$('filterReconPeriod').value||new Date().toISOString().slice(0,7);
-  const d=await callServer('getKpmReportReviewData',token,pendampingReviewKpmId,cp,rp);
+  const requested=pendampingReviewKpmId;const d=await callServer('getKpmReportReviewData',token,requested,cp,rp);if(requested!==pendampingReviewKpmId||request!==reviewRequest)return;
   const fmt=n=>'Rp '+Number(n||0).toLocaleString('id-ID');
   const msgHtml=(arr,id)=>`<div class="review-message-box" id="reviewMessages_${esc(id)}" ${arr&&arr.length?'':'hidden'}>${arr&&arr.length?'<b>Riwayat pesan</b>'+arr.map(m=>`<div class="muted" style="margin-top:6px"><b>${esc(m.senderName||'Pendamping')}</b> • ${esc(m.createdAt||'')}<br>${esc(m.message)}</div>`).join(''):''}</div>`;
-  const commitHtml=d.commitments.length?d.commitments.map(r=>`<div class="p2-row"><b>Komitmen — ${esc(r.component)}</b><div class="muted">Hasil: ${esc(r.result)} • ${esc(r.date)}</div><div class="muted">${esc(r.notes||'Tidak ada catatan')}</div><img class="review-report-photo" data-review-type="KOMITMEN" data-review-id="${esc(r.reportId)}" alt="Foto bukti Komitmen" style="display:block;max-width:100%;max-height:260px;object-fit:contain;margin-top:8px;border-radius:9px">${msgHtml(r.messages,r.reportId)}<label style="display:block;margin-top:9px">Pesan koreksi untuk Ketua</label><textarea id="reviewMsg_${esc(r.reportId)}" rows="2" maxlength="1500" placeholder="Tuliskan bagian yang perlu diperbaiki..."></textarea><button class="review-send-btn" id="reviewSend_${esc(r.reportId)}" type="button" onclick="sendPendampingCorrection('KOMITMEN','${esc(r.reportId)}')">Kirim Pesan Koreksi</button><small class="review-send-status" id="reviewSendStatus_${esc(r.reportId)}" aria-live="polite"></small></div>`).join(''):'<p class="muted">Tidak ada laporan Komitmen pada periode ini.</p>';
-  const reconHtml=d.reconciliations.length?d.reconciliations.map(r=>`<div class="p2-row"><b>Rekonsiliasi — Tahap ${esc(r.stage)}</b><div class="muted">Periode ${esc(r.period)} • PKH ${fmt(r.pkhAmount)} • BPNT ${fmt(r.bpntAmount)} • ${esc(r.createdAt)}</div><img class="review-report-photo" data-review-type="REKONSILIASI" data-review-id="${esc(r.reportId)}" alt="Foto bukti Rekonsiliasi" style="display:block;max-width:100%;max-height:260px;object-fit:contain;margin-top:8px;border-radius:9px">${msgHtml(r.messages,r.reportId)}<label style="display:block;margin-top:9px">Pesan koreksi untuk Ketua</label><textarea id="reviewMsg_${esc(r.reportId)}" rows="2" maxlength="1500" placeholder="Tuliskan bagian yang perlu diperbaiki..."></textarea><button class="review-send-btn" id="reviewSend_${esc(r.reportId)}" type="button" onclick="sendPendampingCorrection('REKONSILIASI','${esc(r.reportId)}')">Kirim Pesan Koreksi</button><small class="review-send-status" id="reviewSendStatus_${esc(r.reportId)}" aria-live="polite"></small></div>`).join(''):'<p class="muted">Tidak ada laporan Rekonsiliasi pada periode ini.</p>';
+  const commitHtml=d.commitments.length?d.commitments.map(r=>`<div class="p2-row"><b>Komitmen — ${esc(r.component)}</b><div class="muted">Hasil: ${esc(r.result)} • ${esc(r.date)}</div><div class="muted">${esc(r.notes||'Tidak ada catatan')}</div><div data-komit="${esc(r.reportId)}">Memuat bukti…</div>${msgHtml(r.messages,r.reportId)}<label style="display:block;margin-top:9px">Pesan koreksi untuk Ketua</label><textarea id="reviewMsg_${esc(r.reportId)}" rows="2" maxlength="1500" placeholder="Tuliskan bagian yang perlu diperbaiki..."></textarea><button class="review-send-btn" id="reviewSend_${esc(r.reportId)}" type="button" onclick="sendPendampingCorrection('KOMITMEN','${esc(r.reportId)}')">Kirim Pesan Koreksi</button><small class="review-send-status" id="reviewSendStatus_${esc(r.reportId)}" aria-live="polite"></small></div>`).join(''):'<p class="muted">Tidak ada laporan Komitmen pada periode ini.</p>';
+  const reconHtml=d.reconciliations.length?d.reconciliations.map(r=>`<div class="p2-row"><b>Rekonsiliasi — Tahap ${esc(r.stage)}</b><div class="muted">Periode ${esc(r.period)} • PKH ${fmt(r.pkhAmount)} • BPNT ${fmt(r.bpntAmount)} • ${esc(r.createdAt)}</div>${slotRekon(r)}${msgHtml(r.messages,r.reportId)}<label style="display:block;margin-top:9px">Pesan koreksi untuk Ketua</label><textarea id="reviewMsg_${esc(r.reportId)}" rows="2" maxlength="1500" placeholder="Tuliskan bagian yang perlu diperbaiki..."></textarea><button class="review-send-btn" id="reviewSend_${esc(r.reportId)}" type="button" onclick="sendPendampingCorrection('REKONSILIASI','${esc(r.reportId)}')">Kirim Pesan Koreksi</button><small class="review-send-status" id="reviewSendStatus_${esc(r.reportId)}" aria-live="polite"></small></div>`).join(''):'<p class="muted">Tidak ada laporan Rekonsiliasi pada periode ini.</p>';
   body.innerHTML=`<div><b>${esc(d.kpm.name)}</b><div class="muted">NIK ${esc(d.kpm.nik)} • ${esc(d.kpm.assistance)} • ${esc(d.kpm.groupName)}</div></div><h4>Komitmen • ${esc(d.commitPeriod)}</h4>${commitHtml}<h4>Rekonsiliasi • ${esc(d.reconPeriod)}</h4>${reconHtml}<p class="muted">Pesan hanya menjadi catatan koreksi pada laporan. Status Sudah Komitmen dan Sudah Rekonsiliasi tidak berubah.</p>`;
   const commitIds=d.commitments.map(x=>x.reportId),reconIds=d.reconciliations.map(x=>x.reportId);
-  if(commitIds.length){const p=await callServer('getCommitmentPhotos',token,commitIds);body.querySelectorAll('img[data-review-type="KOMITMEN"]').forEach(img=>{const src=p.photos&&p.photos[img.dataset.reviewId];if(src)img.src=src;else img.alt='Foto Komitmen tidak tersedia';});}
-  for(const img of body.querySelectorAll('img[data-review-type="REKONSILIASI"]')){try{const p=await callServer('getReconciliationReviewPhoto',token,img.dataset.reviewId);img.src=p.dataUrl;}catch(e){img.alt='Foto Rekonsiliasi tidak tersedia';}}
- }catch(e){body.innerHTML='<p class="status err" style="display:block">Gagal memuat laporan: '+esc(e.message||String(e))+'</p>';}
+  const slots=[...body.querySelectorAll('[data-komit],[data-bukti]')];
+  try{
+   const media=await callServer('getReportMedia',token,[...commitIds,...reconIds]);
+   for(const el of slots){
+    if(!el.isConnected)continue;
+    if(el.dataset.komit){const row=media[el.dataset.komit];el.replaceChildren();gambarBukti(el,'Bukti komitmen',row?.komitmen,row?.sumberK)}
+    else tampilRekon(el,media[el.dataset.bukti])
+   }
+  }catch{for(const el of slots)el.textContent='Foto gagal dimuat. Buka ulang laporan.'}
+ }catch(e){if(request!==reviewRequest)return;body.innerHTML='<p class="status err" style="display:block">Gagal memuat laporan: '+esc(e.message||String(e))+'</p>';}
 }
-function closePendampingReportReview(){const p=$('pendampingReportReview');if(p)p.classList.add('hidden');pendampingReviewKpmId='';}
+function closePendampingReportReview(){++reviewRequest;const p=$('pendampingReportReview');if(p)p.classList.add('hidden');pendampingReviewKpmId='';}
 async function sendPendampingCorrection(type,reportId){
  const input=$('reviewMsg_'+reportId),button=$('reviewSend_'+reportId),statusEl=$('reviewSendStatus_'+reportId);
  const message=String(input&&input.value||'').trim();
@@ -2388,7 +2436,7 @@ async function loadReconciliationHistoryUi(){
      <small class="muted">Disimpan: ${esc(r.createdAt||'-')}</small>${r.messages&&r.messages.length?`<div style="margin-top:6px;color:#8a5700;font-size:12px"><b>Pesan Pendamping:</b>${r.messages.map(m=>`<div>${esc(m.createdAt||'')} — ${esc(m.message)}</div>`).join('')}</div>`:''}
     </div>
     <button class="btn secondary" type="button" onclick="editReconciliationUi('${esc(r.reportId)}')">Edit</button>
-   </div></div>`).join('');
+   </div><details ontoggle="bukaBuktiRekon(this)"><summary>Lihat bukti pencairan</summary>${slotRekon(r)}</details></div>`).join('');
  }catch(e){
   const count=$('reconHistoryCount');if(count)count.textContent='(gagal dimuat)';
   box.innerHTML='<p class="muted">Gagal memuat riwayat: '+esc(e.message||String(e))+'</p>';
@@ -2407,8 +2455,13 @@ async function editReconciliationUi(reportId){
   $('reconSelected').innerHTML=`<div class="info"><strong>${esc(r.name)}</strong><div class="muted">NIK ${esc(r.nik)} • ${esc(r.assistance)}<br>Mode edit • Periode ${esc($('reconPeriod').value)} • Tahap ${esc(r.stage)}</div></div>`;
   $('reconPkh').value=r.pkhAmount;$('reconBpnt').value=r.bpntAmount;$('reconPkhDate').value=r.pkhDate||'';$('reconBpntDate').value=r.bpntDate||'';
   ['reconPkhPhoto','reconBpntPhoto'].forEach(id=>{const el=$(id);el.value='';delete el.dataset.compressed;});
-  if(r.hasPkhPhoto){const photo=await callServer('getReconciliationEvidencePhoto',token,r.reportId,'PKH');$('reconPkhPreview').src=photo.dataUrl;$('reconPkhPreview').style.display='block';}
-  if(r.hasBpntPhoto){const photo=await callServer('getReconciliationEvidencePhoto',token,r.reportId,'BPNT');$('reconBpntPreview').src=photo.dataUrl;$('reconBpntPreview').style.display='block';}
+  const fotoFields=[$('reconPkhPreview'),$('reconBpntPreview')];
+  for(const img of fotoFields){img.removeAttribute('src');img.style.display='none'}
+  const media=(await callServer('getReportMedia',token,[r.reportId]))[r.reportId];
+  if(reconciliationEditReportId!==r.reportId)return;
+  for(const [i,src] of [media?.pkh,media?.bpnt].entries()){
+   if(src){fotoFields[i].src=src;fotoFields[i].style.display='block'}
+  }
   $('reconSaveBtn').textContent='Simpan Perubahan Rekonsiliasi';
   $('reconEntry').scrollIntoView({behavior:'smooth',block:'start'});
   status('reconStatus','Mode edit: nominal, tanggal, dan bukti PKH/BPNT dapat diperbarui. Tahap historis tetap; foto yang tidak diganti akan dipertahankan.','ok');

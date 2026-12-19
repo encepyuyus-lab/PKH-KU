@@ -182,7 +182,10 @@ window.pkh = async function (fn, token, d, arg, rp) {
     );
   const reports = (ctx.reports ??= new Map());
   async function ledger(jenis, bulan, groupId = groups[0].groupId) {
-    const { rows } = await service("daftar", { jenis, bulan }, groupId);
+    const [{ rows }, media] = await Promise.all([
+      service("daftar", { jenis, bulan }, groupId),
+      rpc("info_bukti", { grup: groupId, periode: bulan, tipe: jenis }),
+    ]);
     return rows.map((r) => {
       const info = { jenis, bulan, id: r.id, versi: r.versi };
       reports.set(r.id, { info, groupId, r });
@@ -191,17 +194,19 @@ window.pkh = async function (fn, token, d, arg, rp) {
         kpmId: r.kid,
         period: bulan,
         status: r.status,
-        hasPhoto: r.foto,
+        hasPhoto: media[r.id]?.k ?? r.foto,
+        date: media[r.id]?.waktu,
+        createdAt: media[r.id]?.waktu,
         component: r.bagian,
         result: r.data.hasil,
         notes: r.data.catatan,
         stage: r.bagian,
         pkhDate: r.data.tgl_pkh,
         bpntDate: r.data.tgl_bpnt,
-        pkhAmount: +r.data.pkh || 0,
-        bpntAmount: +r.data.bpnt || 0,
-        hasPkhPhoto: r.foto && +r.data.pkh > 0,
-        hasBpntPhoto: r.foto && +r.data.bpnt > 0,
+        pkhAmount: Number(String(r.data.pkh).replace(",", ".")) || 0,
+        bpntAmount: Number(String(r.data.bpnt).replace(",", ".")) || 0,
+        hasPkhPhoto: !!media[r.id]?.p,
+        hasBpntPhoto: !!media[r.id]?.b,
       };
     });
   }
@@ -210,20 +215,28 @@ window.pkh = async function (fn, token, d, arg, rp) {
     if (!r) throw Error("Muat ulang laporan.");
     return r;
   }
-  const photo = async (id) => {
-    const { info, groupId } = ref(id);
-    return service("foto", info, groupId);
-  };
+  async function mediaFor(ids) {
+    const list = [...new Set(ids)].filter(Boolean),
+      result = {};
+    for (let i = 0; i < list.length; i += 10) {
+      const daftar = list.slice(i, i + 10);
+      Object.assign(result, await rpc("bukti_laporan", { daftar }));
+    }
+    return result;
+  }
   async function messages(ids) {
     const out = {};
-    for (const id of ids) {
-      const { info, groupId } = ref(id);
-      out[id] = (await service("pesan", info, groupId)).map((h) => ({
-        message: h.pesan,
-        createdAt: h.waktu,
-        senderName: "Pendamping",
-      }));
-    }
+    for (let i = 0; i < ids.length; i += 6)
+      await Promise.all(
+        ids.slice(i, i + 6).map(async (id) => {
+          const { info, groupId } = ref(id);
+          out[id] = (await service("pesan", info, groupId)).map((h) => ({
+            message: h.pesan,
+            createdAt: h.waktu,
+            senderName: "Pendamping",
+          }));
+        }),
+      );
     return out;
   }
   switch (fn) {
@@ -305,18 +318,15 @@ window.pkh = async function (fn, token, d, arg, rp) {
       });
       return ok;
     }
+    case "getReportMedia":
+      return mediaFor(d);
     case "getReconciliationEvidencePhoto":
     case "getReconciliationReviewPhoto": {
-      const { info, groupId } = ref(d);
-      return {
-        dataUrl: await rpc("rekon_produksi", {
-          grup: groupId,
-          isi: info,
-          bukti: arg || "PKH",
-        }),
-      };
+      const row = (await mediaFor([d]))[d];
+      const dataUrl = arg === "BPNT" ? row?.bpnt : row?.pkh;
+      if (!dataUrl) throw Error("Bukti belum tersedia.");
+      return { dataUrl };
     }
-
     case "searchKpm":
     case "searchKpmForTransfer":
       return (await directory())
@@ -419,12 +429,21 @@ window.pkh = async function (fn, token, d, arg, rp) {
       return ok;
     case "getKetuaReportMessages":
       return messages(d);
-    case "getCommitmentPhotos":
-      return Object.fromEntries(
-        await Promise.all(d.map(async (id) => [id, await photo(id)])),
-      );
-    case "getCommitmentPhoto":
-      return { dataUrl: await photo(d) };
+    case "getCommitmentPhotos": {
+      const rows = await mediaFor(d);
+      return {
+        photos: Object.fromEntries(
+          d.map((id) => [id, rows[id]?.komitmen || ""]),
+        ),
+        sources: Object.fromEntries(
+          d.map((id) => [id, rows[id]?.sumberK || ""]),
+        ),
+      };
+    }
+    case "getCommitmentPhoto": {
+      const row = (await mediaFor([d]))[d];
+      return { dataUrl: row?.komitmen };
+    }
     case "getKpmReportReviewData": {
       const kpm = (await directory()).find((m) => m.kpmId === d);
       const subset = async (j, p) =>
@@ -539,8 +558,15 @@ window.pkh = async function (fn, token, d, arg, rp) {
       await session(profile.username);
       return ok;
     }
-    case "listGroups":
-      return groups;
+    case "listGroups": {
+      const photos = owner
+        ? await share("ketua-photos", () => rpc("foto_ketua_saya"))
+        : {};
+      return groups.map((g) => ({
+        ...g,
+        chairPhotoDataUrl: photos[g.groupId],
+      }));
+    }
     case "getKpmDirectory":
       if (!d?.photo) return directory(d);
       const [rows, missing] = await Promise.all([
