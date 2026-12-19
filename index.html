@@ -797,20 +797,16 @@ body{min-height:100vh;min-height:100svh}
  #mainBottomNav.bottom-nav button[data-role] span{font-size:16px!important}
  #mainBottomNav.bottom-nav button[data-role] small{font-size:8px!important}
 }
-#mainBottomNav .side-icon,#zoomMenu{display:none}
+#mainBottomNav .side-icon{display:none}
 @media screen and (min-width:701px){
- body.authenticated #zoomMenu:not([hidden]){
-  display:block;position:fixed;top:0;left:0;transform-origin:0 0;z-index:901;
-  padding:10px 14px;background:#00543e;color:white;font:bold 13px Arial;
-  border-radius:12px;border:1px solid #f4ce66;box-shadow:0 2px 10px #163d3030;cursor:pointer
+ html.fit-desktop{
+  position:fixed;inset:0 auto auto 0;overflow:clip!important;
+  width:var(--fit-width)!important;height:var(--fit-height)!important;min-height:0!important;
+  transform-origin:0 0;transform:var(--fit-transform)
  }
- body.authenticated #mainBottomNav.bottom-nav.zoom-rail:not(.zoom-open){display:none!important}
- body.authenticated #mainBottomNav.bottom-nav.zoom-rail.zoom-open{
-  inset:0 auto auto 0!important;transform-origin:0 0;transform:var(--zoom-place)!important;
-  max-height:var(--zoom-height)!important
- }
- body.authenticated #mainBottomNav.zoom-rail::after{
-  content:"Rapatkan dua jari di touchpad untuk kembali ke 100%.";font:12px/1.5 Arial;color:#315044;padding:8px
+ html.fit-desktop body{
+  width:100%!important;height:100%!important;min-height:0!important;
+  overflow-x:clip!important;overflow-y:auto;overscroll-behavior:contain;
  }
 }
 @media screen and (min-width:701px){
@@ -871,7 +867,7 @@ body.role-pendamping-nav #mainBottomNav button[data-role="KETUA"]{display:none!i
 }
 </style></head>
 <body>
-<header><div class="inner"><img class="brand-mark" src="/pkh-ku.svg" alt="Logo PKH-KU"><div class="brand-copy"><div class="brand-kicker"><small>APLIKASI</small></div><h1>PKH-KU</h1><p>Sistem Informasi Pengelolaan Data dan Layanan PKH</p></div><div class="brand-actions"><button type="button" class="about-app-btn about-app-icon-only" onclick="openPkhKuAbout()" aria-label="Informasi Aplikasi PKH-KU" title="Informasi Aplikasi"><span class="about-app-icon" aria-hidden="true">📢</span></button><span class="brand-version-top">v118.18</span></div></div></header>
+<header><div class="inner"><img class="brand-mark" src="/pkh-ku.svg" alt="Logo PKH-KU"><div class="brand-copy"><div class="brand-kicker"><small>APLIKASI</small></div><h1>PKH-KU</h1><p>Sistem Informasi Pengelolaan Data dan Layanan PKH</p></div><div class="brand-actions"><button type="button" class="about-app-btn about-app-icon-only" onclick="openPkhKuAbout()" aria-label="Informasi Aplikasi PKH-KU" title="Informasi Aplikasi"><span class="about-app-icon" aria-hidden="true">📢</span></button><span class="brand-version-top">v118.19</span></div></div></header>
 <div id="pkhKuAboutModal" class="pkhku-about-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pkhKuAboutTitle" onclick="if(event.target===this)closePkhKuAbout()">
  <div class="pkhku-about-card">
   <div class="pkhku-about-head">
@@ -1529,7 +1525,7 @@ function openAccountSettingsUi(){
  }else if(profile&&profile.role==='PENDAMPING'){
   togglePendProfileEdit(true);
  }
- window.scrollTo({top:0,behavior:'smooth'});
+ pageScroller().scrollTo({top:0,behavior:'smooth'});
  setTimeout(()=>panel.scrollIntoView({behavior:'smooth',block:'start'}),40);
 }
 function navigateKetua(target){
@@ -1543,7 +1539,7 @@ function navigateKetua(target){
  else if(target==='commit'){dest=$('page-commit');dest.classList.remove('hidden');loadCommitOverview();}
  else if(target==='reconciliation'){dest=$('page-reconciliation');dest.classList.remove('hidden');loadReconciliationDashboardUi();}
  else{setDashboardChromeVisible(true);}
- window.scrollTo({top:0,behavior:'smooth'});if(dest)setTimeout(()=>dest.scrollIntoView({behavior:'smooth',block:'start'}),40);
+ pageScroller().scrollTo({top:0,behavior:'smooth'});if(dest)setTimeout(()=>dest.scrollIntoView({behavior:'smooth',block:'start'}),40);
 }
 function navigatePendamping(target){
  sessionStorage.setItem('menuPKH',target);
@@ -1555,7 +1551,7 @@ function navigatePendamping(target){
  else if(target==='periods'){dest=$('periodManagerPanel');dest.classList.remove('hidden');loadCommitPeriodManagerUi();}
  else if(sections[target]){$('pendampingPages').classList.remove('hidden');dest=sections[target];dest.classList.remove('hidden');dest.open=true;if(target==='kpm'){$('directoryPanel').classList.remove('hidden');loadKpmDirectory();}if(target==='groups'){$('page-groups').classList.remove('hidden');loadGroups();}}
  else{setDashboardChromeVisible(true);}
- window.scrollTo({top:0,behavior:'smooth'});if(dest)setTimeout(()=>dest.scrollIntoView({behavior:'smooth',block:'start'}),40);
+ pageScroller().scrollTo({top:0,behavior:'smooth'});if(dest)setTimeout(()=>dest.scrollIntoView({behavior:'smooth',block:'start'}),40);
 }
 
 let kpmTransferPreview=null;
@@ -1713,7 +1709,7 @@ function doLogout(){
  const st=$('loginStatus');if(st){st.textContent='';st.className='status';}
  // Hapus sesi di server di latar belakang; jangan menahan pergantian tampilan.
  if(oldToken){callServer('logout',oldToken).finally(()=>location.reload());}
- window.scrollTo({top:0,behavior:'instant'});
+ pageScroller().scrollTo({top:0,behavior:'instant'});
  setTimeout(()=>{const u=$('loginUser');if(u)u.focus();},0);
 }
 function key(s){return s.replace(/[^a-zA-Z0-9]/g,'_');}
@@ -3347,40 +3343,32 @@ document.addEventListener('keydown',function(event){
   <button type="button" data-role="PENDAMPING" data-target="p2k2" onclick="navigatePendamping('p2k2')"><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-clipboard-check side-icon" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><path d="m9 14 2 2 4-4"></path></svg><span>✓</span><small>Presensi P2K2</small></button>
   <button type="button" data-role="PENDAMPING" data-target="reconciliation" onclick="navigatePendamping('reconciliation')"><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-wallet side-icon" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"></path><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"></path></svg><span>▣</span><small>Rekap Pencairan</small></button>
 </nav>
-<button id="zoomMenu" type="button" aria-controls="mainBottomNav" aria-expanded="false" hidden>☰ Menu</button>
 <script>
+function pageScroller(){
+ return document.documentElement.classList.contains('fit-desktop') ? document.body : window;
+}
 (()=>{
  const view=window.visualViewport;
  if(!view)return;
- const nav=document.getElementById('mainBottomNav'), toggle=document.getElementById('zoomMenu');
  const desktop=matchMedia('(min-width:701px)');
- function close(){
-  nav.classList.remove('zoom-open');
-  toggle.setAttribute('aria-expanded','false');
+ const root=document.documentElement;
+ function fit(){
+  const active=desktop.matches && view.scale>1.01;
+  const changed=active!==root.classList.contains('fit-desktop');
+  const y=changed ? (active ? window.scrollY : document.body.scrollTop) : 0;
+  root.classList.toggle('fit-desktop',active);
+  if(active){
+   root.style.setProperty('--fit-width',Math.round(view.width*view.scale)+'px');
+   root.style.setProperty('--fit-height',Math.round(view.height*view.scale)+'px');
+   root.style.setProperty('--fit-transform','translate('+view.offsetLeft+'px,'+view.offsetTop+'px) scale('+(1/view.scale)+')');
+  }
+  if(changed)pageScroller().scrollTo({top:y,behavior:'instant'});
  }
- function update(){
-  const active=desktop.matches && view.scale>1.02;
-  if(!active)close();
-  toggle.hidden=!active;
-  nav.classList.toggle('zoom-rail',active);
-  if(!active)return;
-  const x=view.offsetLeft+10/view.scale,y=view.offsetTop+10/view.scale;
-  const transform='translate('+x+'px,'+y+'px) scale('+(1/view.scale)+')';
-  toggle.style.transform=transform;
-  nav.style.setProperty('--zoom-place',transform+' translateY(46px)');
-  nav.style.setProperty('--zoom-height',Math.max(80,view.height*view.scale-68)+'px');
-  toggle.textContent='☰ Menu · '+Math.round(view.scale*100)+'%';
- }
- toggle.onclick=()=>{
-  const open=nav.classList.toggle('zoom-open');
-  toggle.setAttribute('aria-expanded',String(open));
- };
- document.addEventListener('click',e=>{if(e.target!==toggle)close()});
- document.addEventListener('keydown',e=>{if(e.key==='Escape'&&nav.classList.contains('zoom-open')){close();toggle.focus()}});
- view.addEventListener('resize',update);
- view.addEventListener('scroll',update);
- desktop.addEventListener('change',update);
- update();
+ view.addEventListener('resize',fit);
+ view.addEventListener('scroll',fit);
+ desktop.addEventListener('change',fit);
+ window.addEventListener('pageshow',fit);
+ fit();
 })();
 </script>
 </body></html>
