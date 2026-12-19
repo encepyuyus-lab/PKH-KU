@@ -831,7 +831,7 @@ body.role-pendamping-nav #mainBottomNav button[data-role="KETUA"]{display:none!i
 }
 </style></head>
 <body>
-<header><div class="inner"><img class="brand-mark" src="/pkh-ku.svg" alt="Logo PKH-KU"><div class="brand-copy"><div class="brand-kicker"><small>APLIKASI</small></div><h1>PKH-KU</h1><p>Sistem Informasi Pengelolaan Data dan Layanan PKH</p></div><img class="brand-profile" src="/pkh-ku.svg" alt="Logo Kementerian Sosial Republik Indonesia"><div class="brand-actions"><button type="button" class="about-app-btn about-app-icon-only" onclick="openPkhKuAbout()" aria-label="Informasi Aplikasi PKH-KU" title="Informasi Aplikasi"><span class="about-app-icon" aria-hidden="true">📢</span></button><span class="brand-version-top">v118.11</span></div></div></header>
+<header><div class="inner"><img class="brand-mark" src="/pkh-ku.svg" alt="Logo PKH-KU"><div class="brand-copy"><div class="brand-kicker"><small>APLIKASI</small></div><h1>PKH-KU</h1><p>Sistem Informasi Pengelolaan Data dan Layanan PKH</p></div><img class="brand-profile" src="/pkh-ku.svg" alt="Logo Kementerian Sosial Republik Indonesia"><div class="brand-actions"><button type="button" class="about-app-btn about-app-icon-only" onclick="openPkhKuAbout()" aria-label="Informasi Aplikasi PKH-KU" title="Informasi Aplikasi"><span class="about-app-icon" aria-hidden="true">📢</span></button><span class="brand-version-top">v118.12</span></div></div></header>
 <div id="pkhKuAboutModal" class="pkhku-about-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pkhKuAboutTitle" onclick="if(event.target===this)closePkhKuAbout()">
  <div class="pkhku-about-card">
   <div class="pkhku-about-head">
@@ -856,6 +856,7 @@ body.role-pendamping-nav #mainBottomNav button[data-role="KETUA"]{display:none!i
 <h2>Login Petugas</h2><div class="field"><label>Username</label><input id="loginUser" autocomplete="username"></div><div class="field" style="margin-top:10px"><label>Password</label><div class="row"><input id="loginPass" type="password" autocomplete="current-password"><button class="btn secondary" type="button" onclick="togglePassword('loginPass',this)">Lihat</button></div></div><button class="btn" style="width:100%;margin-top:14px" onclick="doLogin()">Masuk</button><div id="loginStatus" class="status"></div>
 </section>
 <section id="app" class="hidden">
+<div id="drivePanel"></div>
 <div id="accountStrip" class="account-strip"><img id="ketuaAccountPhoto" class="ketua-avatar" alt="Foto profil Ketua" style="display:none;width:48px;height:48px;object-fit:cover;border-radius:8px"><div class="account-dot" id="ketuaAccountDot">●</div><div class="account-copy"><span>Akun aktif</span><b id="welcome"></b><small id="roleLabel" class="muted"></small></div><div class="account-icon-actions"><button class="account-icon-btn" type="button" onclick="openAccountSettingsUi()" aria-label="Edit profil dan akun" title="Edit profil / pengaturan akun">⚙️</button><button class="account-icon-btn logout-icon" type="button" onclick="doLogout()" aria-label="Keluar" title="Keluar">🚪</button></div></div>
 <div id="pendProfileCard" class="pend-profile hidden">
  <img id="pendProfilePhoto" class="pend-avatar" alt="Pas foto Pendamping">

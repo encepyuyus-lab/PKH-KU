@@ -15,6 +15,29 @@ for (let n of [1, 2])
 insert into pendamping values ('${id(n)}','${id(n)}','P${n}',true);
 insert into kelompok values ('${id(n)}','${id(n)}','G${n}');
 insert into kpm(kelompok_id,nama) values ('${id(n)}','K${n}');`);
+await db.exec(`begin;set role authenticated; set test.uid='${id(1)}';select drive_ui('pasang',repeat('a',72));
+reset role;alter table auth.users add column raw_app_meta_data jsonb;update auth.users set raw_app_meta_data=jsonb_build_object('drive',true,'pemilik',id);set role anon;`);
+const sync=async(opts,key='b')=>(await db.query("select drive_sinkron(repeat($1,72),$2) as v",[key,JSON.stringify({root:'contoh-folder',...opts})])).rows[0].v;
+await db.exec("savepoint denied");
+await assert.rejects(sync({pasang:'a'.repeat(72)}),{code:'42501'});
+await db.exec("rollback to denied;set role authenticated");
+await sync({pasang:'a'.repeat(72)});
+await db.exec(`reset role;insert into pkh_private.rincian(kid,info,foto) select id,'{}','data:image/jpeg;base64,/9j/AA==' from public.kpm;set role authenticated;`);
+const job=await sync({});
+assert.equal(job.isi,'data:image/jpeg;base64,/9j/AA==');
+assert.equal((await sync({})).id,job.id);
+const ack={id:job.id,file:'contoh-foto',sha:'salah'};
+for(const [ops,key] of [[ack,'b'],[{},'c'],[{pasang:'a'.repeat(72)},'d']]){
+ await db.exec("savepoint s");
+ await assert.rejects(sync(ops,key));
+ await db.exec("rollback to s");
+}
+await sync({...ack,sha:(await import('node:crypto')).createHash('sha256').update(Buffer.from('/9j/AA==','base64')).digest('hex')});
+assert.deepEqual(await sync({}),{});
+await db.exec("set role authenticated;select drive_ui('putus')");
+await assert.rejects(sync({}));
+await db.exec('rollback');
+console.log('Drive OK');
 await db.exec("set role anon");
 await assert.rejects(db.query("select * from kpm"), { code: "42501" });
 for (let n of [1, 2]) {

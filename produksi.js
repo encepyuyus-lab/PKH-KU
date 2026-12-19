@@ -1,3 +1,5 @@
+import {drivePanel} from "./drive.js";
+let drive;
 import "./riwayat.js";
 import * as p2Exif from "./exif.js";
 window.p2Exif = p2Exif;
@@ -93,10 +95,22 @@ async function session(username) {
     groupName: groups[0]?.groupName,
     chairName: groups[0]?.chairName,
   };
+  drive?.stop();
+  drive=drivePanel(db,owner);
   ctx = { groups, members, profile, owner };
   return { token: "session", profile };
 }
-window.pkh = async function (fn, token, d, arg, rp) {
+window.pkh = async function (fn,...args) {
+  const write=/^(save|update|create|resubmit|koreksi|changeOwnPassword|setGroup)/.test(fn);
+  if(write) await drive?.guard(fn);
+  const result=await action(fn,...args);
+  if(write) {
+    if(fn==='changeOwnPassword')await drive?.password();
+    void drive?.check();
+  }
+  return result;
+};
+async function action(fn, token, d, arg, rp) {
   if (fn === "login") {
     const username = token.trim();
     try {
@@ -123,6 +137,7 @@ window.pkh = async function (fn, token, d, arg, rp) {
   if (fn === "validateSession")
     return session(sessionStorage.getItem("username"));
   if (fn === "logout") {
+    drive?.stop();
     ctx = null;
     sessionStorage.removeItem("username");
     await db.auth.signOut({ scope: "local" });

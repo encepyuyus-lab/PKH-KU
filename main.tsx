@@ -130,6 +130,7 @@ function Archive({ group, tab }: { group: string; tab: number }) {
 function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
   const db = client!;
   const [groups, setGroups] = useState<Group[]>([]);
+  const [drives,setDrives]=useState<Record<string,string>>({});
   const [people, setPeople] = useState<Person[]>([]);
   const [admin, setAdmin] = useState(false);
   const [message, setMessage] = useState("");
@@ -204,6 +205,7 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
     setAdmin(!failed && isAdmin);
     setOwner(failed ? null : (profile ?? null));
     setMeetings(info?.kegiatan ?? 0);
+    if(isAdmin && !failed) setDrives((await db.rpc("drive_ui",{aksi:"admin"})).data ?? {});
     setPeople(failed ? [] : (p.data ?? []));
     setGroups(
       failed
@@ -509,7 +511,7 @@ function Dashboard({ uid, logout }: { uid: string; logout: () => void }) {
                       {p.aktif ? "Aktif" : "Nonaktif"}
                     </small>
                     <p>
-                      <small>{p.wilayah || "Wilayah belum diisi"}</small>
+                      <small>{p.wilayah || "Wilayah belum diisi"} · Drive {drives[p.id] || "Belum terhubung"}</small>
                     </p>
                   </div>
                   <button
