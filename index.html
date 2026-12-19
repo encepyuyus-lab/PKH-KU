@@ -818,9 +818,25 @@ body{min-height:100vh;min-height:100svh}
   box-sizing:border-box;width:auto;max-width:none;
   margin-left:calc(var(--edge) + var(--rail));margin-right:var(--edge);
  }
- body.authenticated>header{background:none;box-shadow:none;border:0;padding:16px 0 0 16px}
+ body.authenticated>header{
+  position:fixed;inset:0 0 auto;z-index:810;background:var(--bg);
+  box-shadow:none;border:0;padding:12px 0 0 16px
+ }
+ body.authenticated #drivePanel{
+  position:fixed;top:var(--brand-height,103px);z-index:809;
+  left:calc(var(--edge) + var(--rail) + 16px);right:var(--edge);
+  background:var(--bg);padding:10px 0;max-height:48dvh;overflow:auto;
+  overscroll-behavior:contain
+ }
+ body.authenticated #drivePanel details{margin:0!important}
+ body.authenticated #drivePanel details[open] summary{
+  position:sticky;top:0;background:white;box-shadow:0 0 0 8px white
+ }
+ html:has(body.authenticated),html.fit-desktop body.authenticated{
+  scroll-padding-top:var(--top-space,172px)
+ }
  body.authenticated>header .inner{max-width:none}
- body.authenticated>main{padding:4px 0 28px 16px!important;min-height:0!important}
+ body.authenticated>main{padding:var(--top-space,172px) 0 28px 16px!important;min-height:0!important}
  body.authenticated #mainBottomNav.bottom-nav{
   position:fixed!important;inset:16px auto 16px var(--edge)!important;
   transform:none!important;margin:0!important;width:var(--rail)!important;
@@ -867,7 +883,7 @@ body.role-pendamping-nav #mainBottomNav button[data-role="KETUA"]{display:none!i
 }
 </style></head>
 <body>
-<header><div class="inner"><img class="brand-mark" src="/pkh-ku.svg" alt="Logo PKH-KU"><div class="brand-copy"><div class="brand-kicker"><small>APLIKASI</small></div><h1>PKH-KU</h1><p>Sistem Informasi Pengelolaan Data dan Layanan PKH</p></div><div class="brand-actions"><button type="button" class="about-app-btn about-app-icon-only" onclick="openPkhKuAbout()" aria-label="Informasi Aplikasi PKH-KU" title="Informasi Aplikasi"><span class="about-app-icon" aria-hidden="true">📢</span></button><span class="brand-version-top">v118.19</span></div></div></header>
+<header><div class="inner"><img class="brand-mark" src="/pkh-ku.svg" alt="Logo PKH-KU"><div class="brand-copy"><div class="brand-kicker"><small>APLIKASI</small></div><h1>PKH-KU</h1><p>Sistem Informasi Pengelolaan Data dan Layanan PKH</p></div><div class="brand-actions"><button type="button" class="about-app-btn about-app-icon-only" onclick="openPkhKuAbout()" aria-label="Informasi Aplikasi PKH-KU" title="Informasi Aplikasi"><span class="about-app-icon" aria-hidden="true">📢</span></button><span class="brand-version-top">v118.20</span></div></div></header>
 <div id="pkhKuAboutModal" class="pkhku-about-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pkhKuAboutTitle" onclick="if(event.target===this)closePkhKuAbout()">
  <div class="pkhku-about-card">
   <div class="pkhku-about-head">
@@ -3344,6 +3360,18 @@ document.addEventListener('keydown',function(event){
   <button type="button" data-role="PENDAMPING" data-target="reconciliation" onclick="navigatePendamping('reconciliation')"><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-wallet side-icon" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"></path><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"></path></svg><span>▣</span><small>Rekap Pencairan</small></button>
 </nav>
 <script>
+(()=>{
+ const root=document.documentElement, header=document.querySelector('body>header');
+ const drive=document.getElementById('drivePanel');
+ const measure=()=>{
+  root.style.setProperty('--brand-height',header.offsetHeight+'px');
+  root.style.setProperty('--top-space',(header.offsetHeight+drive.offsetHeight+4)+'px');
+ };
+ const sizes=new ResizeObserver(measure);
+ sizes.observe(header);
+ sizes.observe(drive);
+ measure();
+})();
 function pageScroller(){
  return document.documentElement.classList.contains('fit-desktop') ? document.body : window;
 }
