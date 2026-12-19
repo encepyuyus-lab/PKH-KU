@@ -1,3 +1,4 @@
+import { gabungArsip } from "./dokumen.js";
 const attachment = (s) => {
   const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(
     s || "",
@@ -220,7 +221,7 @@ export async function p2k2(
       const people =
         r.peserta_lama ||
         (await directory()).map((m) => ({ id: m.kpmId, nama: m.name }));
-      return {
+      const detail = {
         ...history(r),
         groupIds: r.gabungan?.join(","),
         startTime:
@@ -248,6 +249,8 @@ export async function p2k2(
               r.presensi[m.id] === "Hadir" ? attachment(b.paraf?.[m.id]) : null,
           })),
       };
+      if (!r.ref_lama) return detail;
+      return gabungArsip(detail, a, await rpc("dokumen_p2k2", { kegiatan: d }));
     }
     default:
       throw Error("Operasi P2K2 tidak dikenal.");

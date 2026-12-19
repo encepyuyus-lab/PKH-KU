@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import assert from "node:assert/strict";
 const db = new PGlite();
 await db.exec(`create role service_role; create role anon; create role authenticated; create schema auth;
+create schema storage;create table storage.buckets(id text,name text,public boolean,allowed_mime_types text[],file_size_limit int);create table storage.objects(bucket_id text,name text);
 create table auth.users(id uuid primary key);
 create function auth.uid() returns uuid language sql as $$ select current_setting('test.uid')::uuid $$;
 grant usage on schema auth to authenticated;`);
@@ -227,10 +228,23 @@ const koreksi = (aksi, rev) =>
     aksi,
     { alasan: "Uji" },
   ]);
+const cekArsip = async () =>
+  (await db.query("select public.dokumen_p2k2($1) as dokumen", [arsip.id]))
+    .rows[0].dokumen;
+await db.exec(`reset role;
+insert into pkh_private.arsip_p2k2 values ('contoh','${arsip.id}');
+insert into pkh_private.berkas_p2k2 values ('contoh','image/png',decode('AA==','base64'),encode(sha256(decode('AA==','base64')),'hex'));`);
+await login(1);
+assert.equal((await cekArsip()).contoh.base64, "AA==");
+for (const other of [2, 3, 4]) {
+  await login(other);
+  assert.deepEqual(await cekArsip(), {});
+}
 await login(2);
 await assert.rejects(koreksi("hapus", arsip.versi), /tidak tersedia/);
 await login(1);
 await koreksi("hapus", arsip.versi);
+assert.deepEqual(await cekArsip(), {});
 await assert.rejects(koreksi("pulihkan", arsip.versi), /Data berubah/);
 await koreksi("pulihkan", arsip.versi + 1);
 await action("kpm", {

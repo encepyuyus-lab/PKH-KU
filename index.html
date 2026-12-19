@@ -820,9 +820,18 @@ body.role-ketua-nav #mainBottomNav button[data-role="PENDAMPING"],
 body.role-pendamping-nav #mainBottomNav button[data-role="KETUA"]{display:none!important}
 
 </style>
-</head>
+<style>
+@media print{
+ body:has(#p2PrintArea:not(.hidden)) *:not(:has(#p2PrintArea)):not(#p2PrintArea):not(#p2PrintArea *){display:none!important}
+ body:has(#p2PrintArea:not(.hidden)) *:has(#p2PrintArea){display:contents!important}
+ body:has(#p2PrintArea:not(.hidden)){margin:0!important;padding:0!important;min-height:0!important;height:auto!important}
+ body #p2PrintArea:not(.hidden){position:static!important;width:100%!important;overflow:visible!important}
+ #p2PrintArea .p2-print-footer{break-inside:avoid}
+ #p2PrintArea .p2-print-photo-page{min-height:0!important;margin:0!important;padding:0!important;border:0}
+}
+</style></head>
 <body>
-<header><div class="inner"><img class="brand-mark" src="/pkh-ku.svg" alt="Logo PKH-KU"><div class="brand-copy"><div class="brand-kicker"><small>APLIKASI</small></div><h1>PKH-KU</h1><p>Sistem Informasi Pengelolaan Data dan Layanan PKH</p></div><img class="brand-profile" src="/pkh-ku.svg" alt="Logo Kementerian Sosial Republik Indonesia"><div class="brand-actions"><button type="button" class="about-app-btn about-app-icon-only" onclick="openPkhKuAbout()" aria-label="Informasi Aplikasi PKH-KU" title="Informasi Aplikasi"><span class="about-app-icon" aria-hidden="true">📢</span></button><span class="brand-version-top">v118.8</span></div></div></header>
+<header><div class="inner"><img class="brand-mark" src="/pkh-ku.svg" alt="Logo PKH-KU"><div class="brand-copy"><div class="brand-kicker"><small>APLIKASI</small></div><h1>PKH-KU</h1><p>Sistem Informasi Pengelolaan Data dan Layanan PKH</p></div><img class="brand-profile" src="/pkh-ku.svg" alt="Logo Kementerian Sosial Republik Indonesia"><div class="brand-actions"><button type="button" class="about-app-btn about-app-icon-only" onclick="openPkhKuAbout()" aria-label="Informasi Aplikasi PKH-KU" title="Informasi Aplikasi"><span class="about-app-icon" aria-hidden="true">📢</span></button><span class="brand-version-top">v118.9</span></div></div></header>
 <div id="pkhKuAboutModal" class="pkhku-about-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pkhKuAboutTitle" onclick="if(event.target===this)closePkhKuAbout()">
  <div class="pkhku-about-card">
   <div class="pkhku-about-head">
@@ -3051,16 +3060,26 @@ async function saveP2K2Ui(){
   $('p2PhotoDownloadPanel').style.display='block';
   resetP2K2AttendanceFormAfterSave();
   status('p2Status',r.message+' Nomor: '+r.meetingId,'ok');
+  await openP2K2History(r.meetingId);
   try{await loadP2ScheduleList();}catch(refreshError){}
  }catch(e){status('p2Status',e.message,'err');}
  finally{p2SaveInFlight=false;btn.disabled=false;$('p2TimeMode').disabled=false;}
 }
 function buildP2K2PrintContent(){
+ delete $('p2PrintArea').dataset.archive;
+ delete $('p2PrintArea').dataset.ready;
  if(!p2k2Participants.length)throw new Error('Pilih kelompok dan muat daftar KPM terlebih dahulu.');
  const rows=p2k2Participants.map((k,i)=>{const st=$('p2status_'+i).value,sign=st==='H'&&p2k2Signatures[i]?`<img class="p2-print-sign" src="${$('p2sign_'+i).toDataURL('image/png')}">`:'-';return `<tr><td>${i+1}</td><td>${esc(k.name)}<br><small>NIK: ${esc(k.nik)}</small></td><td>${esc([k.kampung,((k.rt||k.rw)?'RT '+(k.rt||'-')+'/RW '+(k.rw||'-'):'')].filter(Boolean).join(', ')||'-')}</td><td style="text-align:center">${st}</td><td>${st==='H'?'Hadir':st==='S'?'Sakit':'Alpa'}</td><td style="text-align:center">${sign}</td></tr>`;}).join('');
  const groupNames=Array.from(document.querySelectorAll('.p2-group-check:checked')).map(o=>o.dataset.name).join(', ');
  const logoHtml=p2k2Logo?`<img class="p2-print-logo" src="data:image/jpeg;base64,${p2k2Logo.base64}">`:'';
  $('p2PrintArea').innerHTML=`<div class="p2-print-head">${logoHtml}<div class="p2-kop-lines">${esc([$('p2KopLine1').value,$('p2KopLine2').value,$('p2KopLine3').value].filter(Boolean).join('\n')||'KOP SURAT / INSTANSI')}</div><br>${esc($('p2KopAddress').value||'')}<hr><h3>DAFTAR HADIR KEGIATAN P2K2</h3></div><div class="p2-print-meta">Nama Kelompok: ${esc(groupNames)}<br>Desa: ${esc($('p2Desa').value)}<br>Kecamatan: ${esc($('p2Kecamatan').value)}<br>Materi Modul: ${esc($('p2Module').value)}<br>Tanggal: ${esc($('p2Date').value)}<br>Jam: ${esc($('p2Start').value)} s.d. ${esc($('p2End').value)}</div><table class="p2-print-table"><thead><tr><th>No.</th><th>Nama KPM / NIK</th><th>Alamat (Kampung / RT-RW)</th><th>Presensi</th><th>Keterangan</th><th>Paraf</th></tr></thead><tbody>${rows}</tbody></table><div class="p2-print-footer">Pendamping Sosial<br>ASN-PPPK Penata Layanan Operasional<br>${p2k2OfficerSignature?`<img class="p2-print-sign" style="display:block;margin:4px 0 4px auto;max-width:130px;max-height:55px" src="data:${p2k2OfficerSignature.mime};base64,${p2k2OfficerSignature.base64}">`:'<br><br><br>'}<b>${esc($('p2Officer').value)}</b><br>NIP. ${esc($('p2Nip').value)}</div>`;
+ if(p2k2Photo?.base64){
+  const section=document.createElement('section');section.className='p2-print-photo-page';
+  const head=$('p2PrintArea').querySelector('.p2-print-head').cloneNode(true);
+  head.querySelector('h3').textContent='DOKUMENTASI KEGIATAN P2K2';
+  const photo=document.createElement('img');photo.className='p2-print-photo';photo.src='data:image/jpeg;base64,'+p2k2Photo.base64;
+  section.append(head,$('p2PrintArea').querySelector('.p2-print-meta').cloneNode(true),photo);$('p2PrintArea').append(section)
+ }
  $('p2PrintArea').classList.remove('hidden');
 }
 function previewP2K2(){
@@ -3068,7 +3087,7 @@ function previewP2K2(){
  catch(e){status('p2Status',e.message,'err');}
 }
 
-function downloadP2K2Pdf(){
+async function downloadP2K2Pdf(){
  try{
   // Jika pratinjau/arsip sudah terbuka di bawah, cetak dokumen itu apa adanya.
   // Arsip berasal dari data tersimpan dan tidak harus memuat pilihan kelompok aktif.
@@ -3077,7 +3096,10 @@ function downloadP2K2Pdf(){
    !printArea.classList.contains('hidden') &&
    printArea.innerHTML.trim() &&
    printArea.querySelector('.p2-print-head'));
-  if(!previewAlreadyOpen) buildP2K2PrintContent();
+  if(previewAlreadyOpen&&printArea.dataset.archive)return printSavedP2K2();
+  buildP2K2PrintContent();
+  if(!p2k2Photo?.base64||!p2k2OfficerSignature||p2k2Participants.some((_,i)=>$('p2status_'+i).value==='H'&&!p2k2Signatures[i]))throw Error('Lengkapi foto dan tanda tangan sebelum mencetak.');
+  await Promise.all([...printArea.querySelectorAll('img')].map(img=>img.decode()));
   const oldTitle=document.title;
   const date=($('p2Date').value||new Date().toISOString().slice(0,10)).replace(/[^0-9-]/g,'');
   document.title='Daftar_Hadir_P2K2_'+date;
@@ -3090,9 +3112,13 @@ function printP2K2(){downloadP2K2Pdf();}
 
 function loadP2K2History(){return window.arsip()}
 async function openP2K2History(meetingId){
+ $('p2PrintArea').replaceChildren();
+ $('p2PrintArea').dataset.archive=meetingId;
+ delete $('p2PrintArea').dataset.ready;
  const box=$('p2HistoryDetail');box.innerHTML='<span class="muted">Membuka arsip absensi...</span>';
  try{
   const d=await callServer('getP2K2MeetingDetail',token,meetingId);
+  if($('p2PrintArea').dataset.archive!==meetingId)return;
   const signData=a=>a.signature?`<img class="p2-print-sign" src="data:${a.signature.mime};base64,${a.signature.base64}">`:'-';
   const rows=d.attendance.map((a,i)=>`<tr><td>${i+1}</td><td>${esc(a.name)}<br><small>NIK: ${esc(a.nik)}</small></td><td>${esc([a.kampung,((a.rt||a.rw)?'RT '+(a.rt||'-')+'/RW '+(a.rw||'-'):'')].filter(Boolean).join(', ')||'-')}</td><td style="text-align:center">${esc(a.status)}</td><td>${esc(a.note)}</td><td style="text-align:center">${signData(a)}</td></tr>`).join('');
   const logo=d.logo?`<img class="p2-print-logo" src="data:${d.logo.mime};base64,${d.logo.base64}">`:'';
@@ -3100,10 +3126,12 @@ async function openP2K2History(meetingId){
   $('p2PrintArea').innerHTML=`<div class="p2-print-head"><div class="p2-print-kop-row">${logo}<div class="p2-kop-lines">${esc(d.kopName||'KOP SURAT / INSTANSI')}</div></div><div class="p2-print-address">${esc(d.kopAddress||'')}</div><hr><h3>DAFTAR HADIR KEGIATAN P2K2</h3></div><div class="p2-print-meta">Nama Kelompok: ${esc(d.groupNames)}<br>Desa: ${esc(d.desa)}<br>Kecamatan: ${esc(d.kecamatan)}<br>Materi Modul: ${esc(d.moduleName)}<br>Tanggal: ${esc(d.date)}<br>Jam: ${esc(formatP2K2Time(d.startTime))} - ${esc(formatP2K2Time(d.endTime))}</div><table class="p2-print-table"><thead><tr><th>No.</th><th>Nama KPM / NIK</th><th>Alamat (Kampung / RT-RW)</th><th>Presensi</th><th>Keterangan</th><th>Paraf</th></tr></thead><tbody>${rows}</tbody></table><div class="p2-print-footer">Pendamping Sosial<br>ASN-PPPK Penata Layanan Operasional<br>${d.officerSignature?`<img class="p2-print-sign" style="display:block;margin:4px 0 4px auto;max-width:130px;max-height:55px" src="data:${d.officerSignature.mime};base64,${d.officerSignature.base64}">`:'<br><br><br>'}<b>${esc(d.officer)}</b><br>NIP. ${esc(d.nip)}</div>${photo}`;
   $('p2PrintArea').classList.remove('hidden');
   box.innerHTML=`<div class="p2-row"><b>Arsip dibuka: ${esc(d.date)} — ${esc(d.moduleName)}</b><div class="muted">${d.attendance.length} peserta • ${esc(d.groupNames)}</div><div class="actions"><button class="btn" type="button" onclick="printSavedP2K2()">Unduh PDF / Cetak Arsip Ini</button><button class="btn secondary" type="button" onclick="document.getElementById('p2PrintArea').scrollIntoView({behavior:'smooth'})">Lihat Pratinjau Arsip</button></div></div>`;
+  await window.siapCetak(d);
   if(d.drivePhoto)box.insertAdjacentHTML("beforeend",'<a target="_blank" rel="noopener noreferrer" href="https://drive.google.com/open?id='+d.drivePhoto+'">Buka foto asli di Drive</a>');
  }catch(e){box.innerHTML='<span class="error">'+esc(e.message)+'</span>';}
 }
 function printSavedP2K2(){
+ if($('p2PrintArea').dataset.ready!=='1')return alert('Tunggu sampai bukti lengkap.');
  const oldTitle=document.title;document.title='Arsip_Absensi_P2K2';
  window.onafterprint=()=>{document.title=oldTitle;window.onafterprint=null;};window.print();
 }
