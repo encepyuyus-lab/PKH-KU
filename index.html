@@ -2,7 +2,15 @@
 <html lang="id">
 <head>
 <meta charset="utf-8"><base target="_top"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PKH-KU</title>
+<link rel="icon" href="/pkh-ku.svg">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/pkh-180.png">
+<meta name="theme-color" content="#00543e">
+<meta name="apple-mobile-web-app-title" content="PKH-KU">
+<script defer src="/install.js"></script>
 <style>
+#installPkh[hidden],#installHelp[hidden]{display:none!important}
 .p2-map-modal{position:fixed;inset:0;z-index:10000;background:rgba(10,20,35,.62);display:flex;align-items:center;justify-content:center;padding:12px}
 .p2-map-dialog{background:#fff;color:#182230;width:min(760px,100%);max-height:94vh;overflow:auto;border-radius:14px;padding:14px;box-shadow:0 18px 55px rgba(0,0,0,.28)}
 .p2-map-head,.p2-map-search,.p2-map-actions{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-bottom:10px}
@@ -91,7 +99,6 @@ header .inner{max-width:1100px;display:flex;align-items:center;gap:13px}
 header small{font-weight:800;letter-spacing:1.5px;color:#a88726}.brand-kicker{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.brand-version{display:inline-flex;align-items:center;padding:2px 7px;border:1px solid #e3d49b;border-radius:999px;background:#fff9df;color:#8b6a17;font-size:9px;font-weight:800;letter-spacing:.6px;line-height:1.5}
 header h1{font-size:21px;margin:2px 0;color:var(--green);font-weight:900}
 header p{font-size:12px;margin:0;color:#758078;opacity:1}
-.brand-profile{width:58px;height:48px;flex:0 0 58px;object-fit:contain;background:#fff;border-radius:7px;padding:2px;box-shadow:0 2px 7px #263b2020}
 main{max-width:1100px;padding:16px 14px 42px}
 .panel{background:var(--cream2);border:1px solid #e8dfb9;border-radius:20px;padding:18px;margin-bottom:14px;box-shadow:0 5px 18px #29442a12}
 h2{color:var(--green);font-weight:800}
@@ -131,7 +138,6 @@ th{background:#f4edcf;color:var(--green)}
  .brand-mark{width:54px;height:54px;flex-basis:54px;border-radius:12px}
  header h1{font-size:17px}
  header p{font-size:10px}
- .brand-profile{width:52px;height:44px;flex-basis:52px}
  .panel{padding:14px;border-radius:17px}
  #app>.panel:first-child:before{padding:18px 18px 0;font-size:12px}
  #app>.panel:first-child:after{font-size:27px;padding:7px 18px 22px}
@@ -379,7 +385,6 @@ main{padding-bottom:24px!important}
 
  header .inner{gap:8px}
  .brand-mark{width:54px;height:54px;flex-basis:54px}
- .brand-profile{width:48px;height:42px;flex-basis:48px}
  .about-app-btn{padding:8px 9px;font-size:10px;gap:4px}
  .about-app-icon{font-size:15px}
  .pkhku-about-card{padding:16px;border-radius:17px}
@@ -455,10 +460,6 @@ header .inner{
 header small{color:#f6df91}
 header h1{color:#fffdf2;font-size:20px}
 header p{color:#e5f0e9;font-size:11px}
-.brand-profile{
-  width:52px;height:46px;flex:0 0 52px;object-fit:contain;
-  background:#fff;border-radius:10px;padding:4px;
-}
 .brand-actions{
   display:flex;flex-direction:column;align-items:center;justify-content:center;
   gap:4px;flex:0 0 auto;
@@ -479,14 +480,12 @@ header p{color:#e5f0e9;font-size:11px}
   .brand-mark{width:42px;height:42px;flex-basis:42px}
   header h1{font-size:17px}
   header p{font-size:9px;line-height:1.25}
-  .brand-profile{width:40px;height:38px;flex-basis:40px}
   .about-app-btn{padding:7px 8px;font-size:10px}
   .brand-version-top{font-size:8px}
 }
 @media(max-width:370px){
   header .inner{gap:6px;padding:8px}
   .brand-mark{width:36px;height:36px;flex-basis:36px}
-  .brand-profile{width:34px;height:34px;flex-basis:34px}
   header p{display:none}
   .about-app-btn span:last-child{display:none}
 }
@@ -831,7 +830,7 @@ body.role-pendamping-nav #mainBottomNav button[data-role="KETUA"]{display:none!i
 }
 </style></head>
 <body>
-<header><div class="inner"><img class="brand-mark" src="/pkh-ku.svg" alt="Logo PKH-KU"><div class="brand-copy"><div class="brand-kicker"><small>APLIKASI</small></div><h1>PKH-KU</h1><p>Sistem Informasi Pengelolaan Data dan Layanan PKH</p></div><img class="brand-profile" src="/pkh-ku.svg" alt="Logo Kementerian Sosial Republik Indonesia"><div class="brand-actions"><button type="button" class="about-app-btn about-app-icon-only" onclick="openPkhKuAbout()" aria-label="Informasi Aplikasi PKH-KU" title="Informasi Aplikasi"><span class="about-app-icon" aria-hidden="true">📢</span></button><span class="brand-version-top">v118.12</span></div></div></header>
+<header><div class="inner"><img class="brand-mark" src="/pkh-ku.svg" alt="Logo PKH-KU"><div class="brand-copy"><div class="brand-kicker"><small>APLIKASI</small></div><h1>PKH-KU</h1><p>Sistem Informasi Pengelolaan Data dan Layanan PKH</p></div><div class="brand-actions"><button type="button" class="about-app-btn about-app-icon-only" onclick="openPkhKuAbout()" aria-label="Informasi Aplikasi PKH-KU" title="Informasi Aplikasi"><span class="about-app-icon" aria-hidden="true">📢</span></button><span class="brand-version-top">v118.13</span></div></div></header>
 <div id="pkhKuAboutModal" class="pkhku-about-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pkhKuAboutTitle" onclick="if(event.target===this)closePkhKuAbout()">
  <div class="pkhku-about-card">
   <div class="pkhku-about-head">
@@ -839,6 +838,8 @@ body.role-pendamping-nav #mainBottomNav button[data-role="KETUA"]{display:none!i
    <button type="button" class="pkhku-about-close" onclick="closePkhKuAbout()" aria-label="Tutup informasi">&times;</button>
   </div>
   <div class="pkhku-about-body">
+   <button type="button" class="btn" id="installPkh" hidden>Instal PKH-KU</button>
+   <p id="installHelp"><strong>Pasang di layar utama</strong><br>Android · Chrome → ⋮ → Tambahkan ke layar utama → Instal<br>iPhone · Safari → Bagikan → Tambah ke Layar Utama</p>
    <p><strong>PKH-KU</strong> adalah platform digital terpadu yang dirancang untuk mendukung kinerja pendamping sosial dalam memaksimalkan pendampingan, pengelolaan data, pemantauan, dan evaluasi pelaksanaan Program Keluarga Harapan (PKH), termasuk pencatatan komitmen Keluarga Penerima Manfaat (KPM) serta layanan pendukung lainnya.</p>
    <div class="pkhku-about-section pkhku-about-version">
     <h3>Informasi Aplikasi</h3>
