@@ -144,6 +144,7 @@ async function action(fn, token, d, arg, rp) {
     return;
   }
   if (!ctx) throw Error("Silakan masuk kembali.");
+  if (fn === "infoDukungan") return read(db.from("dukungan_aplikasi").select("bsi,wa,lokal").single());
   const { groups, members, profile, owner } = ctx;
   const current = now().slice(0, 7);
   const summary = (bulan) =>

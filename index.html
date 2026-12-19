@@ -360,7 +360,7 @@ main{padding-bottom:24px!important}
 .about-app-btn{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:9px 12px;border:1px solid #d8c98f;border-radius:11px;background:#fffdf2;color:#07533f;font-size:12px;font-weight:800;white-space:nowrap;box-shadow:0 2px 7px #263b2015;cursor:pointer;transition:background .15s,transform .15s}
 .about-app-btn:hover{background:#f7edc9;transform:translateY(-1px)}
 .about-app-icon{font-size:17px;line-height:1;color:#a88726}
-.pkhku-about-overlay{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(16,35,26,.62);backdrop-filter:blur(5px)}
+#pkhKuAboutModal.pkhku-about-overlay{z-index:2147483646!important;position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(16,35,26,.62);backdrop-filter:blur(5px)}
 .pkhku-about-overlay.hidden{display:none!important}
 .pkhku-about-card{width:100%;max-width:510px;max-height:88vh;overflow-y:auto;background:#fffdf2;border:1px solid #e4ddb9;border-radius:20px;box-shadow:0 18px 55px #10231a55;padding:20px}
 .pkhku-about-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid #e8dfb9;margin-bottom:14px}
@@ -830,7 +830,7 @@ body.role-pendamping-nav #mainBottomNav button[data-role="KETUA"]{display:none!i
 }
 </style></head>
 <body>
-<header><div class="inner"><img class="brand-mark" src="/pkh-ku.svg" alt="Logo PKH-KU"><div class="brand-copy"><div class="brand-kicker"><small>APLIKASI</small></div><h1>PKH-KU</h1><p>Sistem Informasi Pengelolaan Data dan Layanan PKH</p></div><div class="brand-actions"><button type="button" class="about-app-btn about-app-icon-only" onclick="openPkhKuAbout()" aria-label="Informasi Aplikasi PKH-KU" title="Informasi Aplikasi"><span class="about-app-icon" aria-hidden="true">📢</span></button><span class="brand-version-top">v118.13</span></div></div></header>
+<header><div class="inner"><img class="brand-mark" src="/pkh-ku.svg" alt="Logo PKH-KU"><div class="brand-copy"><div class="brand-kicker"><small>APLIKASI</small></div><h1>PKH-KU</h1><p>Sistem Informasi Pengelolaan Data dan Layanan PKH</p></div><div class="brand-actions"><button type="button" class="about-app-btn about-app-icon-only" onclick="openPkhKuAbout()" aria-label="Informasi Aplikasi PKH-KU" title="Informasi Aplikasi"><span class="about-app-icon" aria-hidden="true">📢</span></button><span class="brand-version-top">v118.14</span></div></div></header>
 <div id="pkhKuAboutModal" class="pkhku-about-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pkhKuAboutTitle" onclick="if(event.target===this)closePkhKuAbout()">
  <div class="pkhku-about-card">
   <div class="pkhku-about-head">
@@ -838,8 +838,6 @@ body.role-pendamping-nav #mainBottomNav button[data-role="KETUA"]{display:none!i
    <button type="button" class="pkhku-about-close" onclick="closePkhKuAbout()" aria-label="Tutup informasi">&times;</button>
   </div>
   <div class="pkhku-about-body">
-   <button type="button" class="btn" id="installPkh" hidden>Instal PKH-KU</button>
-   <p id="installHelp"><strong>Pasang di layar utama</strong><br>Android · Chrome → ⋮ → Tambahkan ke layar utama → Instal<br>iPhone · Safari → Bagikan → Tambah ke Layar Utama</p>
    <p><strong>PKH-KU</strong> adalah platform digital terpadu yang dirancang untuk mendukung kinerja pendamping sosial dalam memaksimalkan pendampingan, pengelolaan data, pemantauan, dan evaluasi pelaksanaan Program Keluarga Harapan (PKH), termasuk pencatatan komitmen Keluarga Penerima Manfaat (KPM) serta layanan pendukung lainnya.</p>
    <div class="pkhku-about-section pkhku-about-version">
     <h3>Informasi Aplikasi</h3>
@@ -848,6 +846,25 @@ body.role-pendamping-nav #mainBottomNav button[data-role="KETUA"]{display:none!i
      <div><small>Jenis layanan</small><strong>Sistem Informasi Pengelolaan Data dan Layanan PKH</strong></div>
     </div>
    </div>
+   <div class="pkhku-about-section pkhku-about-developer">
+    <h3>Pengembang &amp; Inovator</h3>
+    <p style="font-weight:800;margin:0 0 3px">Encep Yuyus Syamsul Firdaus, S.Sos.I</p>
+    <p style="font-size:11px;color:#68766d;margin:0">ASN PPPK KEMENSOS (Penata Layanan Operasional / Pendamping Sosial PKH)</p>
+   </div>
+   <div class="pkhku-about-section pkhku-about-support">
+    <h3>Dukungan &amp; Pengembangan Aplikasi</h3>
+    <p style="margin:0 0 10px">PKH-KU dikembangkan secara berkelanjutan agar semakin bermanfaat dalam mendukung pendataan, pendampingan, dan pelayanan Program Keluarga Harapan. Apabila Anda berkenan mendukung pemeliharaan dan pengembangan aplikasi ini, dukungan dapat disampaikan secara sukarela melalui rekening BSI. Setiap dukungan sangat berarti untuk membantu keberlangsungan layanan dan penyempurnaan fitur PKH-KU.</p>
+    <div id="aboutBank" hidden style="background:#fffdf2;border:1px solid #cfe3d4;border-radius:11px;padding:11px 12px">
+     <div style="font-size:10px;color:#68766d;font-weight:700;margin-bottom:4px">REKENING BANK SYARIAH INDONESIA (BSI)</div>
+     <div style="font-size:17px;line-height:1.35;font-weight:900;letter-spacing:.5px;color:#07533f" id="aboutBsi"></div>
+     <div style="font-size:11px;color:#34443a;margin-top:3px">a.n. Encep Yuyus</div>
+    </div>
+    <p style="font-size:10px;color:#68766d;margin:8px 0 0">Dukungan bersifat sukarela dan tidak menjadi syarat untuk menggunakan aplikasi PKH-KU.</p>
+   </div>
+   <p id="aboutContact" hidden style="font-size:11px;color:#68766d;margin:12px 1px 0">Butuh bantuan atau ingin menyampaikan saran? Hubungi Admin Pusat melalui WhatsApp di <a id="aboutWa" target="_blank" rel="noopener" style="color:#0753a0;font-weight:800"></a>.</p>
+<p id="aboutNotice" role="status">Masuk untuk melihat rekening dukungan dan kontak WhatsApp Admin Pusat.</p>
+   <button type="button" class="btn" id="installPkh" hidden>Instal PKH-KU</button>
+   <p id="installHelp"><strong>Pasang di layar utama</strong><br>Android · Chrome → ⋮ → Tambahkan ke layar utama → Instal<br>iPhone · Safari → Bagikan → Tambah ke Layar Utama</p>
   </div>
   <div class="pkhku-about-footer"><button type="button" class="pkhku-about-done" onclick="closePkhKuAbout()">Tutup</button></div>
  </div>
@@ -3243,11 +3260,31 @@ function formatP2K2Time(value){
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 window.addEventListener('load',restoreSession);
 window.addEventListener('load',initCommitPeriodPicker);
-function openPkhKuAbout(){
+function clearAboutDetails(){
+ $('aboutBank').hidden=$('aboutContact').hidden=true;
+ $('aboutBsi').textContent=$('aboutWa').textContent='';
+ $('aboutWa').removeAttribute('href');
+ $('aboutNotice').textContent='Masuk untuk melihat rekening dukungan dan kontak WhatsApp Admin Pusat.';
+}
+async function openPkhKuAbout(){
+ clearAboutDetails();
+ document.querySelector('.pkhku-about-card').scrollTop=0;
  const modal=document.getElementById('pkhKuAboutModal');
  if(modal){modal.classList.remove('hidden');document.body.style.overflow='hidden';}
+ if(!document.body.classList.contains('authenticated')) return;
+ $('aboutNotice').textContent='Memuat kontak…';
+ try{
+  const info=await window.pkh('infoDukungan');
+  if(modal.classList.contains('hidden') || !document.body.classList.contains('authenticated'))return;
+  $('aboutBsi').textContent=info.bsi;
+  $('aboutWa').textContent=info.lokal;
+  $('aboutWa').href='https://wa.me/'+info.wa;
+  $('aboutBank').hidden=$('aboutContact').hidden=false;
+  $('aboutNotice').textContent='';
+ }catch{$('aboutNotice').textContent='Kontak belum dapat dimuat. Buka kembali menu ini untuk mencoba lagi.';}
 }
 function closePkhKuAbout(){
+ clearAboutDetails();
  const modal=document.getElementById('pkhKuAboutModal');
  if(modal){modal.classList.add('hidden');document.body.style.overflow='';}
 }
