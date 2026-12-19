@@ -802,8 +802,10 @@ body{min-height:100vh;min-height:100svh}
  body{min-height:100vh!important;min-height:100svh!important}
  #app{min-height:0!important}
  main{min-height:0!important;padding-bottom:12px!important}
+ body.authenticated::after{content:"";display:block;height:var(--nav-space,96px)}
  #mainBottomNav.bottom-nav{
-  position:sticky!important;margin:0 auto 12px!important;left:auto!important;right:auto!important;top:auto!important;bottom:12px!important;
+  position:fixed!important;margin:0 auto!important;left:0!important;right:0!important;top:auto!important;
+  bottom:max(12px,calc(100dvh - var(--nav-end,100dvh)))!important;
   transform:none!important;width:min(760px,calc(100% - 32px))!important;
   max-width:760px!important;min-height:0!important;height:auto!important;
   display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr))!important;
@@ -830,7 +832,7 @@ body.role-pendamping-nav #mainBottomNav button[data-role="KETUA"]{display:none!i
 }
 </style></head>
 <body>
-<header><div class="inner"><img class="brand-mark" src="/pkh-ku.svg" alt="Logo PKH-KU"><div class="brand-copy"><div class="brand-kicker"><small>APLIKASI</small></div><h1>PKH-KU</h1><p>Sistem Informasi Pengelolaan Data dan Layanan PKH</p></div><div class="brand-actions"><button type="button" class="about-app-btn about-app-icon-only" onclick="openPkhKuAbout()" aria-label="Informasi Aplikasi PKH-KU" title="Informasi Aplikasi"><span class="about-app-icon" aria-hidden="true">📢</span></button><span class="brand-version-top">v118.15</span></div></div></header>
+<header><div class="inner"><img class="brand-mark" src="/pkh-ku.svg" alt="Logo PKH-KU"><div class="brand-copy"><div class="brand-kicker"><small>APLIKASI</small></div><h1>PKH-KU</h1><p>Sistem Informasi Pengelolaan Data dan Layanan PKH</p></div><div class="brand-actions"><button type="button" class="about-app-btn about-app-icon-only" onclick="openPkhKuAbout()" aria-label="Informasi Aplikasi PKH-KU" title="Informasi Aplikasi"><span class="about-app-icon" aria-hidden="true">📢</span></button><span class="brand-version-top">v118.16</span></div></div></header>
 <div id="pkhKuAboutModal" class="pkhku-about-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pkhKuAboutTitle" onclick="if(event.target===this)closePkhKuAbout()">
  <div class="pkhku-about-card">
   <div class="pkhku-about-head">
@@ -3306,5 +3308,20 @@ document.addEventListener('keydown',function(event){
   <button type="button" data-role="PENDAMPING" data-target="p2k2" onclick="navigatePendamping('p2k2')"><span>✓</span><small>Presensi P2K2</small></button>
   <button type="button" data-role="PENDAMPING" data-target="reconciliation" onclick="navigatePendamping('reconciliation')"><span>▣</span><small>Rekap Pencairan</small></button>
 </nav>
-
+<script>
+(()=>{
+ const desktop=matchMedia('(min-width:701px)');
+ const nav=document.getElementById('mainBottomNav');
+ const main=document.querySelector('main');
+ function place(){
+  if(!desktop.matches || !nav.offsetHeight)return;
+  const end=main.getBoundingClientRect().bottom+window.scrollY+nav.offsetHeight;
+  nav.style.setProperty('--nav-end',Math.ceil(end)+'px');
+  document.body.style.setProperty('--nav-space',(nav.offsetHeight+12)+'px');
+ }
+ const sizes=new ResizeObserver(place);
+ for(const element of [document.querySelector('header'),main,nav])sizes.observe(element);
+ desktop.addEventListener('change',place);
+})();
+</script>
 </body></html>
