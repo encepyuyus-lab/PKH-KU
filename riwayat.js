@@ -12,6 +12,17 @@ const btn = (text, action) =>
   "</button>";
 const send = (r, aksi, isi) =>
   api("koreksiP2K2", { kegiatan: r.meetingId, revisi: r.versi, aksi, isi });
+const month = el("historyMonth"), year = el("historyYear");
+const monthNames = "Januari Februari Maret April Mei Juni Juli Agustus September Oktober November Desember".split(" ");
+monthNames.forEach((name,i) => month.add(new Option(name,String(i+1).padStart(2,"0"))));
+let request = 0;
+window.toggleHistoryP2 = () => {
+  const panel = el("historyBody"), toggle = el("historyToggle");
+  panel.hidden = !panel.hidden;
+  toggle.setAttribute("aria-expanded", String(!panel.hidden));
+  toggle.textContent = panel.hidden ? "Tampilkan" : "Tutup";
+  if (!panel.hidden && !el("p2HistoryList").childElementCount) return window.arsip();
+};
 window.arsip = async function (trash = false, offset = 0, q = "") {
   const box = el("p2HistoryList"),
     detail = el("p2HistoryDetail");
@@ -19,25 +30,45 @@ window.arsip = async function (trash = false, offset = 0, q = "") {
   el("p2PrintArea").classList.add("hidden");
   box.textContent = "Memuat riwayat…";
   try {
-    const rows = await api("getP2K2History", { trash, offset });
+    const current = ++request;
+    const all = [];
+    for (;;) {
+      const batch = await api("getP2K2History", { trash, offset: all.length });
+      if (request !== current) return;
+      all.push(...batch);
+      if (batch.length < 100) break;
+    }
+    const selected = year.value;
+    const years = new Set(all.map(r => r.date.slice(0,4)));
+    if (selected) years.add(selected);
+    year.replaceChildren(new Option("Semua tahun",""));
+    [...years].sort().reverse().forEach(y => year.add(new Option(y,y)));
+    year.value = selected;
     box.innerHTML =
       '<div class="actions">' +
       btn(trash ? "Kembali ke riwayat" : "Sampah", "toggle") +
-      (offset ? btn("Sebelumnya", "prev") : "") +
-      (rows.length === 100 ? btn("Berikutnya", "next") : "") +
-      '</div><input type="search" placeholder="Cari kelompok, tanggal atau materi di halaman ini" aria-label="Cari riwayat"><div></div>';
-    const input = box.querySelector("input"),
+      btn("Muat ulang", "reload") +
+      '</div><input type="search" placeholder="Cari kelompok, tanggal, desa atau materi" aria-label="Cari riwayat"><small role="status" class="muted"></small><div class="actions" data-pages></div><div></div>';
+    const input = box.querySelector("input"), pages = box.querySelector("[data-pages]"),
       list = box.lastElementChild;
     input.value = q;
+    let rows;
     function render() {
-      list.innerHTML =
-        rows
-          .map((r, i) =>
-            [r.date, r.groupNames, r.moduleName, r.desa]
-              .join(" ")
-              .toLowerCase()
-              .includes(input.value.trim().toLowerCase())
-              ? '<article class="p2-row" data-row="' +
+      const query = input.value.trim().toLowerCase();
+      const matches = all.filter(r =>
+        (!month.value || r.date.slice(5,7) === month.value) &&
+        (!year.value || r.date.slice(0,4) === year.value) &&
+        [r.date,r.groupNames,r.moduleName,r.desa].join(" ").toLowerCase().includes(query)
+      );
+      offset = Math.min(offset, Math.max(0,Math.floor((matches.length-1)/100)*100));
+      rows = matches.slice(offset,offset+100);
+      box.querySelector("[role=status]").textContent =
+        (trash ? "Sampah · " : "") + matches.length + " kegiatan" +
+        (matches.length>100 ? " · Halaman "+(1+offset/100)+" dari "+Math.ceil(matches.length/100) : "");
+      pages.innerHTML = (offset ? btn("Sebelumnya","prev") : "") +
+        (offset+100 < matches.length ? btn("Berikutnya","next") : "");
+      list.innerHTML = rows.map((r,i) =>
+                '<article class="p2-row" data-row="' +
                 i +
                 '"><b>' +
                 esc(r.groupNames) +
@@ -54,19 +85,27 @@ window.arsip = async function (trash = false, offset = 0, q = "") {
                     btn("Edit", "edit") +
                     btn("Hapus", "hapus")) +
                 "</div></article>"
-              : "",
+              ,
           )
           .join("") || "<p>Tidak ada kegiatan.</p>";
     }
-    input.oninput = render;
+    input.oninput = month.onchange = year.onchange = () => {
+      offset = 0;
+      render();
+    };
+    el("historyReset").onclick = () => {
+      month.value = year.value = input.value = "";
+      input.oninput();
+    };
     render();
     box.onclick = async (e) => {
       const b = e.target.closest("[data-act]");
       if (!b || b.disabled) return;
       const a = b.dataset.act;
-      if (a === "toggle") return window.arsip(!trash);
+      if (a === "toggle") return window.arsip(!trash, 0, input.value);
+      if (a === "reload") return window.arsip(trash, offset, input.value);
       if (["prev", "next"].includes(a))
-        return window.arsip(trash, offset + (a === "prev" ? -100 : 100));
+        { offset += a === "prev" ? -100 : 100; return render(); }
       const r = rows[+b.closest("article").dataset.row];
       b.disabled = true;
       try {
