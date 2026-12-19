@@ -831,7 +831,7 @@ body.role-pendamping-nav #mainBottomNav button[data-role="KETUA"]{display:none!i
 }
 </style></head>
 <body>
-<header><div class="inner"><img class="brand-mark" src="/pkh-ku.svg" alt="Logo PKH-KU"><div class="brand-copy"><div class="brand-kicker"><small>APLIKASI</small></div><h1>PKH-KU</h1><p>Sistem Informasi Pengelolaan Data dan Layanan PKH</p></div><img class="brand-profile" src="/pkh-ku.svg" alt="Logo Kementerian Sosial Republik Indonesia"><div class="brand-actions"><button type="button" class="about-app-btn about-app-icon-only" onclick="openPkhKuAbout()" aria-label="Informasi Aplikasi PKH-KU" title="Informasi Aplikasi"><span class="about-app-icon" aria-hidden="true">📢</span></button><span class="brand-version-top">v118.9</span></div></div></header>
+<header><div class="inner"><img class="brand-mark" src="/pkh-ku.svg" alt="Logo PKH-KU"><div class="brand-copy"><div class="brand-kicker"><small>APLIKASI</small></div><h1>PKH-KU</h1><p>Sistem Informasi Pengelolaan Data dan Layanan PKH</p></div><img class="brand-profile" src="/pkh-ku.svg" alt="Logo Kementerian Sosial Republik Indonesia"><div class="brand-actions"><button type="button" class="about-app-btn about-app-icon-only" onclick="openPkhKuAbout()" aria-label="Informasi Aplikasi PKH-KU" title="Informasi Aplikasi"><span class="about-app-icon" aria-hidden="true">📢</span></button><span class="brand-version-top">v118.10</span></div></div></header>
 <div id="pkhKuAboutModal" class="pkhku-about-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pkhKuAboutTitle" onclick="if(event.target===this)closePkhKuAbout()">
  <div class="pkhku-about-card">
   <div class="pkhku-about-head">
@@ -998,11 +998,11 @@ body.role-pendamping-nav #mainBottomNav button[data-role="KETUA"]{display:none!i
       <div class="panel">
         <h3>Bukti Foto Kegiatan</h3>
         <div class="field"><label for="p2TimeMode">Sumber waktu EXIF</label>
-        <select id="p2TimeMode" onchange="selectP2Time()">
+        <select id="p2TimeMode" onchange="rememberTimeMode()">
           <option value="phone">Jam HP saat foto dipilih</option>
           <option value="original">Waktu kamera asli atau waktu file</option>
         </select>
-        <small>Jam HP dibaca sekali saat foto dipilih. Jika jam HP berubah, pilih ulang foto. Jadwal pada watermark mengikuti formulir kegiatan.</small>
+        <small>Jam HP dibaca saat memilih foto. Pilihan sumber waktu diingat pada perangkat ini. Jadwal pada watermark mengikuti formulir kegiatan.</small>
         <div id="p2TimePreview" role="status" style="white-space:pre-line;font-weight:600"></div></div>
         <p class="muted">Kedua unduhan memuat koordinat kegiatan, termasuk foto tanpa watermark. Bagikan hanya kepada pihak berwenang. Foto dapat diambil langsung dengan kamera atau dipilih dari galeri. Kedua pilihan tetap diberi watermark geotagging saat disimpan. Aktifkan izin lokasi GPS.</p>
         <div class="actions" style="flex-wrap:wrap">
@@ -1033,12 +1033,12 @@ body.role-pendamping-nav #mainBottomNav button[data-role="KETUA"]{display:none!i
           </div>
         </div>
         <img id="p2PhotoPreview" class="preview" alt="Pratinjau foto kegiatan ber-watermark">
-        <div id="p2GeoStatus" class="hint">Pilih sumber lokasi otomatis/realtime atau manual. Pengaturan berlaku untuk kamera dan galeri.</div>
-        <div class="grid" style="margin-top:10px">
+        <button class="btn secondary" type="button" onclick="if(!p2SaveInFlight){$('p2LocationMode').value='auto';changeP2K2LocationMode();if(!p2k2PhotoSource)refreshP2GPS()}">Baca ulang GPS</button><div id="p2GeoStatus" class="hint">Pilih sumber lokasi otomatis/realtime atau manual. Pengaturan berlaku untuk kamera dan galeri.</div>
+        <details id="p2DeviceSettings"><summary>Pengaturan perangkat otomatis</summary><div class="grid" style="margin-top:10px">
           <div class="field"><label>Merek HP pemroses foto</label><input id="p2DeviceMake" placeholder="Mendeteksi merek HP..."></div>
           <div class="field"><label>Model HP pemroses foto</label><input id="p2DeviceModel" placeholder="Mendeteksi model HP..."></div>
         </div>
-        <small class="muted">Jika foto galeri tidak memiliki EXIF Make/Model, identitas HP yang sedang digunakan akan ditulis ke metadata foto sebagai perangkat pemroses. Periksa atau koreksi jika deteksi otomatis tidak tepat.</small>
+        <small class="muted">Merek dan model kamera dibaca dari foto jika tersedia. Jika deteksi gagal, isi perangkat pemroses satu kali di sini.</small></details>
       </div>
       <div class="actions"><button class="btn" type="button" id="p2SaveBtn" onclick="saveP2K2Ui()">Simpan Kegiatan dan Presensi</button><button class="btn secondary" type="button" onclick="previewP2K2()">Pratinjau Daftar Hadir</button><button class="btn secondary" type="button" onclick="downloadP2K2Pdf()">Unduh PDF / Cetak</button></div>
       <div id="p2PhotoDownloadPanel" class="photo" style="display:none;margin-top:12px">
@@ -1102,6 +1102,7 @@ body.role-pendamping-nav #mainBottomNav button[data-role="KETUA"]{display:none!i
   </div>
 </details></div>
 <div class="field"><label>Periode Bulan</label><select id="filterPeriod" onchange="loadKpmDirectory()"><option value="">Memuat periode...</option></select></div>
+<div class="field"><label for="filterPhoto">Foto KPM</label><select id="filterPhoto" onchange="loadKpmDirectory()"><option value="">Semua KPM</option><option value="missing">Belum ada foto</option><option value="ready">Sudah ada foto</option></select></div>
 <div class="field"><label>Filter Komitmen</label><select id="filterCommit" onchange="loadKpmDirectory()"><option value="">Semua Status</option><option value="SUDAH">Sudah</option><option value="BELUM">Belum</option></select></div>
 <div class="field"><label>Periode Rekonsiliasi</label><input id="filterReconPeriod" type="month" onchange="loadKpmDirectory()"></div>
 <div class="field"><label>Filter Rekonsiliasi</label><select id="filterRecon" onchange="loadKpmDirectory()"><option value="">Semua Status</option><option value="SUDAH">Sudah</option><option value="BELUM">Belum</option></select></div>
@@ -1636,6 +1637,7 @@ async function initKpmTransferUi(){
 
 function showPage(p){['kpm','commit','groups','reconciliation'].forEach(x=>$('page-'+x).classList.toggle('hidden',x!==p));document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===p));if(p==='groups'&&profile.role==='PENDAMPING')loadGroups();if(p==='commit'&&profile&&profile.role==='KETUA')loadCommitOverview();}
 function doLogout(){
+ kpmDirectoryPhotoMemory={};kpmDirectoryPhotoPending.clear();kpmDirectoryPhotoObserver?.disconnect();
  // Tampilkan form login langsung tanpa memuat ulang halaman browser.
  const oldToken=token;
  sessionStorage.removeItem('menuPKH');
@@ -2069,6 +2071,7 @@ function currentKpmDirectoryFilters_(){
  return {
   groupId:$('filterGroup').value,
   assistance:selectedAid,
+  photo:$('filterPhoto').value,
   commitment:$('filterCommit').value,
   period:$('filterPeriod').value,
   reconciliationPeriod:$('filterReconPeriod').value,
@@ -2186,6 +2189,7 @@ async function loadKpmDirectory(force=false){
  }finally{kpmDirectoryLoading=false;}
 }
 function invalidateKpmDirectoryCache_(){
+ kpmDirectoryPhotoMemory={};
  kpmDirectoryCacheKey='';kpmDirectoryLoadedAt=0;kpmStatsCacheKey='';kpmStatsLoadedAt=0;
 }
 function queueKpmDirectoryPhoto_(kpmId,img){
@@ -2214,7 +2218,7 @@ function enqueueKpmDirectoryPhoto_(id,img){
 async function flushKpmDirectoryPhotos_(){
  kpmDirectoryPhotoTimer=null;
  const isPendamping=!!(profile&&profile.role==='PENDAMPING');
- const batchLimit=isPendamping?4:12;
+ const batchLimit=12;
  const batch=[...kpmDirectoryPhotoPending.entries()].slice(0,batchLimit);
  if(!batch.length)return;
  batch.forEach(([id])=>kpmDirectoryPhotoPending.delete(id));
@@ -2237,12 +2241,6 @@ async function flushKpmDirectoryPhotos_(){
  }
  await Promise.all(batch.map(async([id,images])=>{
   let src=photos[id]||'';
-  if(!src&&isPendamping){
-   try{
-    const one=await callServer('getKpmPhoto',token,id);
-    src=one&&one.dataUrl?one.dataUrl:'';
-   }catch(e){}
-  }
   if(src)kpmDirectoryPhotoMemory[id]=src;
   images.forEach(img=>{
    if(!img||!img.isConnected)return;
@@ -2251,7 +2249,7 @@ async function flushKpmDirectoryPhotos_(){
     img.onerror=()=>{img.alt='Foto KPM tidak dapat ditampilkan';img.dataset.photoState='error';};
     img.src=src;
    }else{
-    img.alt='Foto tidak dapat dimuat';
+    img.alt='Foto belum tersedia';
     img.dataset.photoState='error';
    }
   });
@@ -2708,13 +2706,27 @@ function updateP2AttendanceVillage(){
  selectedIds.forEach(id=>{const g=groups.find(x=>String(x.groupId)===String(id));String(g&&g.desa||'').split(',').map(v=>v.trim()).filter(Boolean).forEach(v=>{if(!villages.some(x=>x.toLowerCase()===v.toLowerCase()))villages.push(v);});});
  $('p2Desa').value=villages.join(', ');
 }
+let attendanceRequest=0,pendingAttendance=new Map();
 async function loadP2K2KpmUi(){
+ const request=++attendanceRequest;
+ if(!$('p2PrintArea').dataset.archive)$('p2PrintArea').classList.add('hidden');
+ const oldRows=p2k2Participants.length?new Map(p2k2Participants.map((k,i)=>{
+  const ink=$('p2ink_'+i),status=$('p2status_'+i),canvas=$('p2sign_'+i);
+  return [k.kpmId,{ink:ink?.value,status:status?.value,canvas:p2k2Signatures[i]?canvas:null}];
+ })):pendingAttendance;
+ pendingAttendance=oldRows;
  const ids=Array.from(document.querySelectorAll('.p2-group-check:checked')).map(o=>o.value).filter(Boolean);$('p2AttendanceList').textContent='Memuat peserta...';p2k2Signatures={};p2k2Participants=[];
- if(!ids.length){$('p2AttendanceList').textContent='Pilih satu atau beberapa kelompok untuk memuat peserta.';return;}
- try{p2k2Participants=await callServer('getP2K2Kpm',token,ids);
+ if(!ids.length){pendingAttendance.clear();$('p2AttendanceList').textContent='Pilih satu atau beberapa kelompok untuk memuat peserta.';return;}
+ try{const rows=await callServer('getP2K2Kpm',token,ids);if(request!==attendanceRequest)return;p2k2Participants=rows;
  $('p2AttendanceList').innerHTML=p2k2Participants.length?['PKH','PKH + BPNT'].map(type=>{const list=p2k2Participants.map((k,i)=>({...k,_i:i})).filter(k=>k.assistance===type);return list.length?`<h4 style="margin:16px 0 8px">${type==='PKH'?'PKH Murni':'PKH + BPNT'} <small class="muted">(${list.length} KPM)</small></h4>`+list.map(k=>`<div class="p2-row"><div class="p2-row-head"><div style="display:flex;align-items:center;gap:9px"><img id="p2kpmphoto_${k._i}" alt="Foto KPM" style="width:46px;height:46px;object-fit:cover;border-radius:8px;background:#eee"><div><b>${k._i+1}. ${esc(k.name)}</b><div class="muted">NIK: ${esc(k.nik)} • ${esc(k.groupName)}</div></div><select id="p2status_${k._i}" onchange="toggleP2K2Sign(${k._i})"><option value="H">H — Hadir</option><option value="S">S — Sakit</option><option value="A">A — Alpa</option></select></div></div><div id="p2signwrap_${k._i}" style="margin-top:9px"><div class="p2-ink-picker"><label for="p2ink_${k._i}">Warna tinta / pulpen</label><select id="p2ink_${k._i}" class="p2-ink-select" aria-label="Pilih warna tinta tanda tangan KPM" onchange="setP2K2Ink(${k._i},this.value)"><option value="black" selected>⚫ Hitam</option><option value="blue">🔵 Biru</option></select></div><label>Paraf KPM *</label><canvas class="p2-sign" id="p2sign_${k._i}" width="600" height="210"></canvas><div class="p2-sign-tools" style="justify-content:flex-end;align-items:center"><button class="btn secondary" type="button" onclick="clearP2K2Sign(${k._i})">Hapus paraf</button></div></div><div id="p2dash_${k._i}" class="muted hidden" style="padding:12px 0">Paraf: -</div></div>`).join(''):''}).join(''):'<p class="muted">Tidak ada KPM PKH murni atau PKH + BPNT pada kelompok yang dipilih. BPNT murni tidak ditampilkan.</p>';
- p2k2Participants.forEach((k,i)=>{wireP2K2Canvas(i);queueKpmPhoto(k.kpmId,$('p2kpmphoto_'+i));});
- }catch(e){$('p2AttendanceList').textContent=e.message;}
+ p2k2Participants.forEach((k,i)=>{wireP2K2Canvas(i);
+ const old=oldRows.get(k.kpmId);
+ if(old?.status){
+ $('p2status_'+i).value=old.status;toggleP2K2Sign(i);setP2K2Ink(i,old.ink);
+ if(old.canvas){$('p2sign_'+i).getContext('2d').drawImage(old.canvas,0,0);p2k2Signatures[i]=true}
+ }
+ queueKpmDirectoryPhoto_(k.kpmId,$('p2kpmphoto_'+i));});pendingAttendance.clear();
+ }catch(e){if(request===attendanceRequest)$('p2AttendanceList').textContent=e.message;}
 }
 function wireP2K2Canvas(i){
  const c=$('p2sign_'+i);if(!c||c.dataset.wired==='1')return;
@@ -2793,10 +2805,25 @@ async function p2DetectProcessingDevice_(){
 }
 
 let p2k2Map=null,p2k2MapMarker=null,p2k2MapPoint=null,p2k2MapAddress='';
+let gpsRequest=0;
+function showP2GPS(){
+ if(p2k2Geo)$('p2GeoStatus').textContent=(p2k2Geo.source==='MANUAL'?'Lokasi manual':'GPS perangkat')+' · '+p2k2Geo.lat.toFixed(6)+', '+p2k2Geo.lng.toFixed(6);
+ else if($('p2LocationMode').value==='manual')$('p2GeoStatus').textContent='Foto tetap di formulir. Tentukan titik kegiatan di peta.';
+}
+async function refreshP2GPS(sequence=photoSequence){
+ const n=++gpsRequest;
+ $('p2GeoStatus').textContent='Membaca GPS perangkat…';
+ try{
+ const gps=await getP2K2Location();
+ if(n!==gpsRequest||sequence!==photoSequence||$('p2LocationMode').value!=='auto')return;
+ p2k2Geo={...gps,source:'GPS_REALTIME'};showP2GPS()
+ }catch(e){if(n===gpsRequest&&sequence===photoSequence)$('p2GeoStatus').textContent=e.message+' Coba GPS lagi atau pilih lokasi manual. Foto tetap di formulir.'}
+}
 function changeP2K2LocationMode(){
+ ++gpsRequest;
  const mode=$('p2LocationMode')?.value||'auto';
  $('p2ManualLocationPanel').style.display=mode==='manual'?'block':'none';
- p2k2Geo=null;
+ p2k2Geo=null;p2k2Photo=null;if(mode==='auto'&&p2k2PhotoSource){refreshP2GPS();return}
  $('p2GeoStatus').textContent=mode==='manual'?'Cari alamat pada peta, geser pin ke titik kegiatan, lalu simpan lokasi manual.':'Lokasi GPS realtime akan dibaca saat foto dipilih/diambil.';
 }
 function p2MapStatus(message){$('p2MapStatus').textContent=message;}
@@ -2848,9 +2875,20 @@ function saveP2K2MapLocation(){
  const {lat,lng}=p2k2MapPoint;$('p2LocationMode').value='manual';p2k2GeoSource='manual';p2k2Geo={lat,lng,accuracy:0,source:'MANUAL',address:p2k2MapAddress||''};
  $('p2ManualLocationPanel').style.display='block';$('p2ManualLocationSummary').textContent=(p2k2MapAddress?p2k2MapAddress+' • ':'')+lat.toFixed(6)+', '+lng.toFixed(6);
  $('p2GeoStatus').textContent='Lokasi manual dipilih: '+(p2k2MapAddress?p2k2MapAddress+' • ':'')+lat.toFixed(6)+', '+lng.toFixed(6)+'. Pilih/ambil foto untuk menerapkan lokasi ini.';
- closeP2K2LocationPicker();status('p2Status','Lokasi manual berhasil disimpan untuk foto P2K2.','ok');
+ ++gpsRequest;p2k2Photo=null;showP2GPS();closeP2K2LocationPicker();status('p2Status','Lokasi manual berhasil disimpan untuk foto P2K2.','ok');
 }
 let photoSequence=0;
+function rememberTimeMode(){
+ try{localStorage.setItem('pkh.p2.time',$('p2TimeMode').value)}catch{}
+ selectP2Time()
+}
+try{
+ if(localStorage.getItem('pkh.p2.time')==='original')$('p2TimeMode').value='original';
+ for(const id of ['p2DeviceMake','p2DeviceModel']){
+  $(id).value=localStorage.getItem('pkh.'+id)||'';
+  $(id).addEventListener('change',()=>localStorage.setItem('pkh.'+id,$(id).value.trim()))
+ }
+}catch{}
 function selectP2Time(){
  const meta=p2k2CaptureMeta;
  if(!meta)return;
@@ -2871,8 +2909,8 @@ async function captureP2K2Photo(input){
  if(!file.type.startsWith('image/')){status('p2Status','File yang dipilih bukan gambar.','err');return;}
  let schedule;
  try{schedule=getP2K2PhotoSchedule_();}catch(e){input.value='';status('p2Status',e.message,'err');return;}
- const sequence=++photoSequence,chosenAt=new Date();
- $('p2TimePreview').textContent='';
+ const sequence=++photoSequence,chosenAt=new Date();input.value='';
+ $('p2TimePreview').textContent='Membaca foto…';
  $('p2PhotoPreview').removeAttribute('src');$('p2PhotoPreview').style.display='none';
  p2k2Photo=null;p2k2PhotoSource=null;p2k2PhotoSchedule=null;p2k2CaptureMeta=null;
  p2k2GalleryExports=null;$('p2PhotoDownloadPanel').style.display='none';
@@ -2889,18 +2927,14 @@ async function captureP2K2Photo(input){
   const local=p2LocalDateTime_(exif.date?new Date(exif.date+'T'+exif.time):fallback);
   const make=exif.make||$('p2DeviceMake').value.trim();
   const model=exif.model||$('p2DeviceModel').value.trim();
-  if(!make||!model||/tidak terdeteksi/i.test(model))throw new Error('Isi merek dan model HP pemroses pada bagian foto P2K2.');
+  if(!make||!model||/tidak terdeteksi/i.test(model))$('p2DeviceSettings').open=true;
   const deviceSource=exif.make&&exif.model?'EXIF kamera':exif.make||exif.model?'EXIF dan HP pemroses':'HP pemroses';
   p2k2CaptureMeta={...exif,make,model,deviceSource,originalMake:exif.make,originalModel:exif.model,
    phone:p2LocalDateTime_(chosenAt),fallbackTime:local,originalTime:{date:exif.date,time:exif.time,offset:exif.offset}};
   selectP2Time();
   // Sumber lokasi dipilih eksplisit: GPS realtime perangkat atau koordinat manual.
   p2k2GeoSource=($('p2LocationMode')&&$('p2LocationMode').value)||'auto';
-  if(p2k2GeoSource==='manual'){
-   if(!p2k2Geo||p2k2Geo.source!=='MANUAL')throw new Error('Tentukan lokasi manual melalui peta, lalu tekan Simpan Lokasi Manual sebelum memilih foto.');
-  }else{
-   const liveGps=await getP2K2Location();if(sequence!==photoSequence||$('p2LocationMode').value==='manual')return;p2k2Geo=liveGps;p2k2Geo.source='GPS_REALTIME';
-  }
+  if(p2k2GeoSource==='auto'){p2k2Geo=null;void refreshP2GPS(sequence)}
   const reader=new FileReader();
   reader.onload=ev=>{if(sequence!==photoSequence)return;const img=new Image();img.onload=()=>{if(sequence!==photoSequence)return;
    // JPEG asli dipertahankan byte-for-byte sebelum EXIF ditambahkan; jangan lewat canvas
@@ -2915,10 +2949,10 @@ async function captureP2K2Photo(input){
    p2k2PhotoSource={mime:'image/jpeg',base64:originalBase64,width:img.naturalWidth,height:img.naturalHeight,originalBytes:window.p2Exif.byteCount(originalBase64)};
    p2k2PhotoSchedule={date:schedule.date,start:schedule.start,end:schedule.end};
    $('p2PhotoPreview').src=ev.target.result;$('p2PhotoPreview').style.display='block';
-   $('p2GeoStatus').textContent=(p2k2Geo.source==='MANUAL'?'Lokasi manual siap: ':'GPS realtime siap: ')+p2k2Geo.lat.toFixed(6)+', '+p2k2Geo.lng.toFixed(6)+'. Identitas perangkat: '+p2k2CaptureMeta.make+' '+p2k2CaptureMeta.model+' ('+p2k2CaptureMeta.deviceSource+'). Lokasi, waktu, dan identitas perangkat akan disematkan pada foto.';
+   showP2GPS();
   };img.onerror=()=>{if(sequence!==photoSequence)return;p2k2Photo=null;p2k2PhotoSource=null;status('p2Status','Foto tidak dapat dibaca. Silakan pilih foto lain.','err');};img.src=ev.target.result;};
   reader.onerror=()=>sequence===photoSequence&&status('p2Status','Foto gagal dibaca. Silakan pilih ulang.','err');reader.readAsDataURL(file);
- }catch(e){if(sequence!==photoSequence)return;p2k2Photo=null;p2k2PhotoSource=null;p2k2Geo=null;p2k2PhotoSchedule=null;p2k2CaptureMeta=null;status('p2Status',e.message,'err');}
+ }catch(e){if(sequence!==photoSequence)return;$('p2TimePreview').textContent='';p2k2Photo=null;p2k2PhotoSource=null;p2k2Geo=null;p2k2PhotoSchedule=null;p2k2CaptureMeta=null;status('p2Status',e.message,'err');}
 }
 async function buildP2K2WatermarkedPhoto(maxEdge=1600,jpegQuality=.84){
  if(!p2k2PhotoSource||!p2k2Geo)throw new Error('Foto kegiatan atau GPS belum tersedia. Pilih ulang foto kegiatan.');
@@ -2978,6 +3012,7 @@ function downloadP2K2GalleryPhoto(kind){
 
 let p2SaveInFlight=false;
 function resetP2K2AttendanceFormAfterSave(){
+ ++attendanceRequest;++gpsRequest;++photoSequence;pendingAttendance.clear();
  // Hanya reset setelah server mengonfirmasi penyimpanan berhasil.
  document.querySelectorAll('.p2-group-check').forEach(x=>x.checked=false);
  updateP2AttendanceGroupLabel();updateP2AttendanceVillage();
@@ -3022,9 +3057,10 @@ async function saveP2K2Ui(){
    return {kpmId:k.kpmId,status:statusVal,signature};
   });
   const currentPhotoSchedule=getP2K2PhotoSchedule_();
-  if(!p2k2PhotoSource||!p2k2Geo)throw new Error('Pilih atau ambil foto kegiatan, lalu pastikan izin lokasi GPS aktif agar watermark geotagging dapat dibuat.');
+  if(!p2k2PhotoSource)throw new Error('Pilih atau ambil foto kegiatan.');
+  if(!p2k2Geo)throw new Error('Lokasi belum tersedia. Baca ulang GPS atau pilih titik manual. Foto tidak perlu dipilih ulang.');
   if(!p2k2CaptureMeta)throw new Error('Waktu pengambilan foto dari HP belum terbaca. Pilih ulang foto.');
-  if(!p2k2PhotoSchedule||p2k2PhotoSchedule.date!==currentPhotoSchedule.date||p2k2PhotoSchedule.start!==currentPhotoSchedule.start||p2k2PhotoSchedule.end!==currentPhotoSchedule.end)throw new Error('Tanggal atau jam kegiatan berubah setelah foto dipilih. Pilih ulang foto agar waktu dan GPS sesuai dengan formulir.');
+  if(!p2k2PhotoSchedule||p2k2PhotoSchedule.date!==currentPhotoSchedule.date||p2k2PhotoSchedule.start!==currentPhotoSchedule.start||p2k2PhotoSchedule.end!==currentPhotoSchedule.end){if(!confirm('Jadwal berubah. Buat ulang watermark sesuai jadwal baru dengan waktu foto dan lokasi yang sama?'))return;p2k2PhotoSchedule={...currentPhotoSchedule};}
   selectP2Time();
   if(!window.p2Exif.withinSchedule(p2k2CaptureMeta,currentPhotoSchedule)&&!confirm($('p2TimePreview').textContent+'\nTetap simpan dengan waktu ini?'))return;
   $('p2TimeMode').disabled=true;
@@ -3034,7 +3070,7 @@ async function saveP2K2Ui(){
   // identitas HP yang sedang memproses/mengunggah foto galeri.
   if(!p2k2CaptureMeta)throw new Error('Waktu pengambilan foto dari HP belum terbaca. Pilih ulang foto.');
   const meta={...p2k2CaptureMeta,make:p2k2CaptureMeta.originalMake||$('p2DeviceMake').value.trim(),model:p2k2CaptureMeta.originalModel||$('p2DeviceModel').value.trim()};
-  if(!meta.make||!meta.model||/tidak terdeteksi/i.test(meta.model))throw new Error('Lengkapi identitas HP pemroses.');
+  if(!meta.make||!meta.model||/tidak terdeteksi/i.test(meta.model)){$('p2DeviceSettings').open=true;$('p2DeviceModel').focus();throw Error('Lengkapi identitas HP pemroses. Foto tetap di formulir.');}
   const {embed,byteCount}=window.p2Exif;
   const serverWatermarked={mime:'image/jpeg',base64:embed(p2k2Photo.base64,meta,geo)};
   const original=await p2MakeGalleryJpegMinSize_(source.base64);
@@ -3082,8 +3118,8 @@ function buildP2K2PrintContent(){
  }
  $('p2PrintArea').classList.remove('hidden');
 }
-function previewP2K2(){
- try{buildP2K2PrintContent();$('p2PrintArea').scrollIntoView({behavior:'smooth',block:'start'});}
+async function previewP2K2(){
+ try{if(p2k2PhotoSource&&p2k2Geo)await buildP2K2WatermarkedPhoto();buildP2K2PrintContent();$('p2PrintArea').scrollIntoView({behavior:'smooth',block:'start'});}
  catch(e){status('p2Status',e.message,'err');}
 }
 
@@ -3097,6 +3133,7 @@ async function downloadP2K2Pdf(){
    printArea.innerHTML.trim() &&
    printArea.querySelector('.p2-print-head'));
   if(previewAlreadyOpen&&printArea.dataset.archive)return printSavedP2K2();
+  if(p2k2PhotoSource&&p2k2Geo)await buildP2K2WatermarkedPhoto();
   buildP2K2PrintContent();
   if(!p2k2Photo?.base64||!p2k2OfficerSignature||p2k2Participants.some((_,i)=>$('p2status_'+i).value==='H'&&!p2k2Signatures[i]))throw Error('Lengkapi foto dan tanda tangan sebelum mencetak.');
   await Promise.all([...printArea.querySelectorAll('img')].map(img=>img.decode()));

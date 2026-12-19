@@ -62,7 +62,14 @@ async function session(username) {
     groupId: g.id,
     groupName: g.nama,
     address: g.alamat || "",
-    desa: g.desa || g.kpm.find((k) => !k.diarsipkan)?.desa || "",
+    desa:
+      g.desa ||
+      g.alamat
+        ?.match(/(?:Ds\.?|Desa)\s*(.*)$/i)?.[1]
+        ?.trim()
+        .replace(/[;,]+$/, "") ||
+      g.kpm.find((k) => !k.diarsipkan)?.desa ||
+      "",
     chairName: g.nama_ketua,
     active: !g.ketua_nonaktif,
     username: g.pengguna_ketua,
@@ -535,7 +542,15 @@ window.pkh = async function (fn, token, d, arg, rp) {
     case "listGroups":
       return groups;
     case "getKpmDirectory":
-      return directory(d);
+      if (!d?.photo) return directory(d);
+      const [rows, missing] = await Promise.all([
+        directory(d),
+        rpc("kpm_tanpa_foto"),
+      ]);
+      const missingIds = new Set(missing);
+      return rows.filter(
+        (m) => missingIds.has(m.kpmId) === (d.photo === "missing"),
+      );
     case "getKpmPhoto": {
       const member = members.find((m) => m.kpmId === d);
       if (!member) return {};
@@ -543,14 +558,7 @@ window.pkh = async function (fn, token, d, arg, rp) {
     }
     case "getKpmPhotos":
     case "getKpmPhotosForPendamping":
-      return Object.fromEntries(
-        await Promise.all(
-          d.map(async (id) => [
-            id,
-            (await window.pkh("getKpmPhoto", token, id)).dataUrl,
-          ]),
-        ),
-      );
+      return { photos: await rpc("foto_profil_kpm", { daftar: d }) };
     case "getCommitmentPeriods":
     case "listCommitmentPeriodAdmin": {
       const calendar = groups.length ? await service("kalender") : {};

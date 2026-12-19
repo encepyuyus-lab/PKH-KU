@@ -64,11 +64,17 @@ export async function p2k2(
     case "getP2K2Groups":
       return groups.filter((g) => g.active);
     case "getP2K2Kpm":
-      return (await directory()).filter(
-        (m) =>
-          [].concat(d).includes(m.groupId) &&
-          ["PKH", "PKH + BPNT"].includes(m.assistance),
-      );
+      return (await directory())
+        .filter(
+          (m) =>
+            [].concat(d).includes(m.groupId) &&
+            ["PKH", "PKH + BPNT"].includes(m.assistance),
+        )
+        .sort(
+          (a, b) =>
+            a.groupName.localeCompare(b.groupName, "id") ||
+            a.name.localeCompare(b.name, "id"),
+        );
     case "getP2K2Identity": {
       const a = await identity();
       return {

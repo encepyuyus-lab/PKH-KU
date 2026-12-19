@@ -113,6 +113,20 @@ await assert.rejects(db.query("insert into admin_pusat values(auth.uid())"), {
 assert.equal((await assign(2)).rows.length, 0);
 assert.equal((await assign(1)).rows.length, 1);
 const kid = (await db.query("select id from kpm limit 1")).rows[0].id;
+await db.exec(
+  "begin;reset role;insert into pkh_private.rincian(kid,info,foto) select id,'{}','data:image/jpeg;base64,/9j/AA==' from public.kpm",
+);
+const photos = async () =>
+  (await db.query("select public.foto_profil_kpm($1) p", [[kid]])).rows[0].p;
+for (const i of [1, 4, 2, 3]) {
+  await login(i);
+  assert.equal(Object.keys(await photos()).length, [1, 4].includes(i) ? 1 : 0);
+}
+await db.exec("rollback");
+await login(1);
+assert(
+  (await db.query("select public.kpm_tanpa_foto() p")).rows[0].p.includes(kid),
+);
 const action = async (aksi, extra = {}, group = 1) =>
   (
     await db.query("select public.layanan($1,$2,$3) v", [
