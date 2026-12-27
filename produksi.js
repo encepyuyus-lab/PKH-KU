@@ -177,7 +177,7 @@ async function action(fn, token, d, arg, rp) {
             .join(", "),
           period,
           reconciliationPeriod,
-          commitment: a.komit ? "SUDAH" : "BELUM",
+          commitment: a.komit ? "SUDAH" : a.sebagian ? "BELUM LENGKAP" : "BELUM",
           reconciliation: a.rekon ? "SUDAH" : "BELUM",
         };
       })
@@ -185,7 +185,7 @@ async function action(fn, token, d, arg, rp) {
         (m) =>
           (!f.groupId || f.groupId === m.groupId) &&
           (!f.assistance?.length || f.assistance.includes(m.assistance)) &&
-          (!f.commitment || m.commitment === f.commitment) &&
+          (!f.commitment || m.commitment === f.commitment || (f.commitment === "BELUM" && m.commitment === "BELUM LENGKAP")) &&
           (!f.reconciliation || m.reconciliation === f.reconciliation),
       )
       .sort((a, b) => a.name.localeCompare(b.name, "id"));
@@ -214,6 +214,7 @@ async function action(fn, token, d, arg, rp) {
         date: media[r.id]?.waktu,
         createdAt: media[r.id]?.waktu,
         component: r.bagian,
+        personName: jenis==="K" ? r.data.nama_anggota || "" : "",
         result: r.data.hasil,
         notes: r.data.catatan,
         stage: r.bagian,
@@ -392,7 +393,7 @@ async function action(fn, token, d, arg, rp) {
       const records = period ? await ledger("K", period) : [];
       const detail = await service("anggota");
       const rows = (await directory({ period })).map((m) => {
-        const parts = m.components
+        const parts = m.bagian_wajib ?? m.components
           .split(",")
           .map((c) => c.trim())
           .filter((c) => c && c !== "Non-Komponen");
@@ -437,6 +438,7 @@ async function action(fn, token, d, arg, rp) {
         periode: d.period,
         items: d.items.map((i) => ({
           bagian: i.component,
+          ...(i.personName ? {nama_anggota:i.personName} : {}),
           hasil: i.result,
           catatan: i.notes,
           foto: image(i.photo),
@@ -494,7 +496,7 @@ async function action(fn, token, d, arg, rp) {
           ...info,
           kid: r.kid,
           bagian: r.bagian,
-          data: { hasil: d.result, catatan: d.notes },
+          data: { hasil: d.result, catatan: d.notes, ...(r.data.nama_anggota ? {nama_anggota:r.data.nama_anggota} : {}) },
           foto: image(d.photo),
         },
         groupId,
