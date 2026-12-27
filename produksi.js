@@ -27,6 +27,7 @@ const now = () =>
   new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Jakarta" }).format(
     new Date(),
   );
+const previewReadonly = import.meta.env.VITE_PREVIEW_READONLY === "1";
 const ok = { message: "Data tersimpan." };
 let ctx;
 const pending = new Map();
@@ -109,7 +110,7 @@ async function session(username) {
   return { token: "session", profile };
 }
 window.pkh = async function (fn,...args) {
-  if (import.meta.env.VITE_PREVIEW_READONLY === "1" && !["login","validateSession","logout"].includes(fn) && !/^(get|list|scan|evidence|info)/.test(fn))
+  if (previewReadonly && !["login","validateSession","logout"].includes(fn) && !/^(get|list|scan|evidence|info)/.test(fn))
     throw Error("Mode uji aman: tindakan perubahan data dinonaktifkan. Gunakan aplikasi produksi untuk menyimpan perubahan.");
   const write=/^(save|update|create|resubmit|koreksi|changeOwnPassword|setGroup)/.test(fn);
   if(write) await drive?.guard(fn);
@@ -486,6 +487,23 @@ async function action(fn, token, d, arg, rp) {
     }
     case "getKetuaReportMessages":
       return messages(d);
+    case "getSiksObservation":
+    case "recordSiksObservation": {
+      const member = members.find(m=>m.kpmId===d?.kpmId);
+      if(!owner||!member||typeof d?.nik!=="string"||!/^\d{16}$/.test(d.nik))
+        throw Error("Periksa akses dan NIK KPM");
+      const record=fn==="recordSiksObservation",active=ctx;
+      if(record&&previewReadonly)throw Error("Mode uji aman: pengamatan tidak disimpan.");
+      if(record&&(!["LANSIA","AUD"].includes(d.componentType)||!/^20\d\d-(0[1-9]|1[0-2])$/.test(d.period||"")||typeof d.personName!=="string"||!d.personName.trim()||d.personName.length>120))
+        throw Error("Periksa anggota dan periode");
+      const result=await rpc("komponen_siks",{
+        aksi:record?"rekam":"lihat",kid:member.kpmId,nik:d.nik,
+        periode:record?d.period:null,tipe:record?d.componentType:null,anggota:record?d.personName:null
+      });
+      if(ctx!==active)throw Error("Sesi berakhir");
+      if(result?.kpmId!==member.kpmId||result.complete!==false||!Array.isArray(result.observations))throw Error("Data pengamatan tidak sesuai");
+      return result;
+    }
     case "evidenceMonth": {
       const member = members.find(m => m.kpmId === d);
       if (!owner || !member || !/^20\d\d-(0[1-9]|1[0-2])$/.test(arg))
@@ -746,5 +764,6 @@ async function action(fn, token, d, arg, rp) {
       throw Error("Fungsi ini belum terhubung di versi uji.");
   }
 };
+
 
 

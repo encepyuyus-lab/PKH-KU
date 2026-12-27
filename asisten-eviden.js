@@ -1,5 +1,6 @@
 import {mountFormProvider} from './asisten-form.js';
 import {evidencePolicy,evidenceKind,normEvidence} from './asisten-active.js';
+import {compareComponentRosters} from './rekon-komponen.js';
 const EVIDENCE_HOST_ID = 'pkhAsistenEvidenceHost';
 
 export function mountEvidence(owner, call, today, demo=false) {
@@ -32,7 +33,7 @@ export function mountEvidence(owner, call, today, demo=false) {
   small{display:block;color:#49655e;margin:6px 0;font-size:14px}p{margin:8px 0}
   .warn{color:#874700;background:#fff2d6;padding:8px;border-radius:8px}
   label{display:block;margin:10px 0}#info{font-weight:650;margin-bottom:12px}
-  #backgroundStatus{color:#075946;font-weight:650;margin:0 0 8px}details{margin:6px 0}summary{color:#075946;cursor:pointer;font-weight:600}#siksStatus{margin:4px 0}.active{color:#086249;font-weight:650}.focus{outline:2px solid #07805e;outline-offset:-2px}
+  #backgroundStatus{color:#075946;font-weight:650;margin:0 0 8px}details{margin:6px 0}summary{color:#075946;cursor:pointer;font-weight:600}#siksStatus{margin:4px 0}#observedPanel{background:#e7f3ed;border-radius:8px;padding:7px 10px;margin:6px 0}#observedPanel[hidden]{display:none}.active{color:#086249;font-weight:650}.focus{outline:2px solid #07805e;outline-offset:-2px}
   @media(max-width:700px){main{padding:10px}section{padding:8px}img{height:136px}#cards{gap:6px}}
   @media(max-width:460px){#cards{grid-template-columns:1fr}}
   </style>
@@ -42,7 +43,9 @@ export function mountEvidence(owner, call, today, demo=false) {
   <details id="manual" open><summary>Pencarian manual / cadangan</summary><div id="siksCall"><button id="callSiks" class="primary" type="button" disabled>Panggil dari SIKS-NG</button><small>Jika penghubung tidak aktif, salin NIK pengurus lalu klik tombol ini atau tempel NIK lengkap.</small><small id="bridgeStatus" role="status">Pencarian manual tersedia.</small></div>
   <input id="q" aria-label="Cari keluarga" placeholder="Nama, NIK pengurus, atau kelompok" autocomplete="off"><div id="list"></div></details>
   <div class="bar"><select id="period" aria-label="Periode"></select><button id="reload">Muat ulang</button></div>
-  <div id="info" role="status"></div><div id="cards"></div>
+  <div id="info" role="status"></div>
+  <div id="observedPanel" hidden><small id="observedStatus" role="status" aria-live="polite"></small><details id="observedMore"><summary>Komponen SIKS-NG teramati</summary><div id="observedList"></div><small>Hanya nama yang terlihat saat membuka formulir; bukan daftar komponen lengkap. Data induk dan laporan tidak berubah.</small></details></div>
+  <div id="cards"></div>
   <small>Foto dan catatan asli. Periksa anggota serta bulan sebelum menyimpan di SIKS-NG. Asisten tidak menekan Simpan otomatis.</small></main></dialog>`;
   const $=id=>root.getElementById(id), dlg=root.querySelector('dialog');
   const add=(parent,tag,value='',cls='')=>{
@@ -56,9 +59,70 @@ export function mountEvidence(owner, call, today, demo=false) {
   $('hint').textContent=demo?'SIMULASI • Data fiktif. Pilih keluarga untuk mencoba.':'Lansia dan Anak Usia Dini • Pilih arsip keluarga.';
   let rows=[],selected=null,rev=0,seq=0,clipSeq=0,ready=false,exactNik="";
   let mirrored=null,mirrorMessage='',mirrorBusy=false;
+  let observationRev=0, observation=null, observationMessage='', observedEvent=null;
+  function forgetObservation(){
+    observationRev++;observation=null;observationMessage='';observedEvent=null;
+    $('observedPanel').hidden=true;$('observedStatus').textContent='';$('observedList').replaceChildren();
+  }
+  function drawObservation(){
+    const panel=$('observedPanel'),list=$('observedList');
+    panel.hidden=!mirrored||!selected||selected.kpmId!==mirrored.kpmId;
+    if(panel.hidden)return;
+    list.replaceChildren();
+    const fallback=observationMessage||'Belum ada komponen SIKS-NG teramati. Buka formulir Komitmen seperti biasa.';
+    if(!observation){$('observedStatus').textContent=fallback;return;}
+    const local=observation.componentDetails||{},names=observation.componentNames||{},obs=observation.observations;
+    const k=observedEvent;
+    const label=t=>t==='LANSIA'?'Lansia':'Balita';
+    const base='PKH-KU: Lansia '+String(local.Lansia??'—')+' · Balita '+String(local.Balita??'—');
+    $('observedStatus').textContent=observationMessage||(k?'Komponen SIKS-NG tercatat: '+k.personName+' · '+label(k.componentType)+' · '+k.period:obs.length+' pengamatan tersimpan')+' | '+base;
+    if(!obs.length){add(list,'small','Belum ada nama anggota yang terlihat di SIKS-NG.');return;}
+    // The common reconciliation policy sees each observed component-period
+    // as partial; it will never change counts/slots based on opened forms.
+    const buckets=new Map();
+    for(const o of obs){
+      const key=o.period+'|'+o.component;
+      if(!buckets.has(key))buckets.set(key,{period:o.period,component:o.component,members:[]});
+      buckets.get(key).members.push({name:o.name});
+    }
+    for(const b of buckets.values()){
+      const result=compareComponentRosters([{kpmId:mirrored.kpmId,nik:mirrored.nik,componentDetails:local,componentNames:names}],
+        [{nik:mirrored.nik,component:b.component,members:b.members,complete:false}]).results[0];
+      const localNames=Object.entries(names).filter(([slot])=>evidenceKind(slot)===b.component).map(([,name])=>normEvidence(name));
+      add(list,'small',b.period+' · '+label(b.component)+' · '+b.members.map(m=>m.name+(localNames.includes(normEvidence(m.name))?' (sama di PKH-KU)':' (belum cocok di PKH-KU)')).join(', '));
+      const n=result?.localCount;
+      if(typeof n==='number'&&b.members.length>n)add(list,'small','Nama teramati melebihi jumlah PKH-KU; perlu periksa data.','warn');
+      else if(result?.status==='AMBIGUOUS_LOCAL_NAMES'||result?.status==='AMBIGUOUS_SOURCE_NAMES')add(list,'small','Identitas belum pasti; perlu pemeriksaan.','warn');
+    }
+  }
+  function requestObservation(event=null){
+    const row=event?{kpmId:event.kpmId,nik:event.nik}:mirrored;
+    if(!row||!/^\d{16}$/.test(String(row.nik??'').trim()))return;
+    const visibleMirror=mirrored?.kpmId===row.kpmId&&String(mirrored.nik??'').trim()===String(row.nik??'').trim();
+    const displayed=visibleMirror?mirrored:null,id=visibleMirror?++observationRev:null;
+    if(visibleMirror){
+      if(event){observedEvent=event;observationMessage='Mencatat anggota yang terlihat di formulir SIKS-NG…';}
+      else observationMessage='Memuat pengamatan komponen…';
+      drawObservation();
+    }
+    // Asynchronous, independent of the form response. Neither a failed
+    // observation nor a slow database response may block evidence preparation.
+    Promise.resolve().then(()=>call(event?'recordSiksObservation':'getSiksObservation',{
+      kpmId:row.kpmId,nik:String(row.nik).trim(),
+      ...(event?{period:event.period,componentType:event.componentType,personName:event.personName}:{})
+    })).then(data=>{
+      if(id===null||id!==observationRev||mirrored!==displayed)return;
+      if(data?.kpmId!==row.kpmId||data.complete!==false||!Array.isArray(data.observations))throw Error('Pengamatan tidak sesuai');
+      observation=data;observationMessage='';drawObservation();
+    }).catch(()=>{
+      if(id===null||id!==observationRev||mirrored!==displayed)return;
+      observationMessage='Pengamatan SIKS-NG belum tersimpan. Penyiapan eviden tetap berjalan.';drawObservation();
+    });
+  }
+
   function mirrorEvent(event){
     if(event.type==='lookup-start'||event.type==='lookup-failed'||event.type==='lookup-clear'){
-      mirrored=null;mirrorBusy=event.type==='lookup-start';mirrorMessage=event.message||(mirrorBusy?'Mencocokkan NIK dari SIKS-NG…':'Pilihan SIKS-NG dikosongkan.');
+      forgetObservation();mirrored=null;mirrorBusy=event.type==='lookup-start';mirrorMessage=event.message||(mirrorBusy?'Mencocokkan NIK dari SIKS-NG…':'Pilihan SIKS-NG dikosongkan.');
       $('launch').textContent='Asisten Eviden · '+mirrorMessage;
       if(dlg.open){seq++;clipSeq++;clear();exactNik='';$('q').value='';$('list').replaceChildren();$('siksStatus').textContent=mirrorMessage;$('manual').open=false;$('q').disabled=false;$('callSiks').disabled=!ready;}
       return;
@@ -70,6 +134,11 @@ export function mountEvidence(owner, call, today, demo=false) {
         seq++;clipSeq++;rows=event.directory;ready=true;exactNik=String(event.row.nik??'').trim();$('q').value='';$('q').disabled=false;$('callSiks').disabled=false;
         $('manual').open=false;$('siksStatus').textContent=mirrorMessage+' — menampilkan laporan.';dlg.scrollTop=0;show(event.row);bridgeOpen();
       }
+      requestObservation();
+      return;
+    }
+    if(event.type==='member-observed'){
+      requestObservation(event);
       return;
     }
     if(event.type==='prepare-month'&&mirrored?.kpmId===event.kpmId&&dlg.open&&selected?.kpmId===event.kpmId){
@@ -118,9 +187,10 @@ export function mountEvidence(owner, call, today, demo=false) {
   }
   window.addEventListener('message',bridgeMessage);
   function clear(){
-    rev++;selected=null;$('cards').replaceChildren();$('info').textContent='';
+    rev++;selected=null;$('observedPanel').hidden=true;$('cards').replaceChildren();$('info').textContent='';
   }
   function reset(){
+    $('observedPanel').hidden=true;
     bridgeClose();seq++;clipSeq++;ready=false;exactNik='';clear();rows=[];$('list').replaceChildren();$('q').value='';$('siksStatus').textContent='';$('callSiks').disabled=true;
   }
   function list(){
@@ -131,7 +201,7 @@ export function mountEvidence(owner, call, today, demo=false) {
       const b=add($('list'),'button',r.name+' · '+r.groupName+' · NIK …'+String(r.nik||'').slice(-4));
       b.setAttribute('aria-pressed',String(selected===r));
       b.disabled=Boolean(exactNik&&matches.length!==1);
-      b.onclick=()=>{if(!b.disabled){mirrored=null;mirrorBusy=false;mirrorMessage='';show(r);}};
+      b.onclick=()=>{if(!b.disabled){forgetObservation();mirrored=null;mirrorBusy=false;mirrorMessage='';show(r);}};
     }
     if(matches.length>60)add($('list'),'small','Persempit pencarian untuk melihat keluarga lainnya.');
     if(!matches.length&&!exactNik)add($('list'),'small','Tidak ditemukan. Coba nama atau NIK pengurus keluarga.');
@@ -230,7 +300,7 @@ export function mountEvidence(owner, call, today, demo=false) {
     img.src=r.src;
   }
   function show(r,prepared=null){
-    clear();selected=r;list();const id=rev;
+    clear();selected=r;list();drawObservation();const id=rev;
     const [y,start]=$('period').value.split('-').map(Number);
     $('info').textContent=r.name+' · '+r.groupName+' · '+y;
     for(let i=start;i<start+3;i++){
@@ -259,8 +329,8 @@ export function mountEvidence(owner, call, today, demo=false) {
       rows=data;ready=true;$('info').textContent='';
       if(mirrored){
         const nik=String(mirrored.nik??'').trim(),matches=rows.filter(r=>String(r.nik??'').trim()===nik);
-        if(matches.length===1&&matches[0].kpmId===mirrored.kpmId){mirrored=matches[0];$('manual').open=false;matchNik(nik);$('siksStatus').textContent=mirrorMessage;}
-        else {mirrored=null;exactNik='';mirrorMessage='Identitas KPM berubah atau ganda. Salin ulang NIK pengurus.';$('siksStatus').textContent=mirrorMessage;$('launch').textContent='Asisten Eviden · '+mirrorMessage;}
+        if(matches.length===1&&matches[0].kpmId===mirrored.kpmId){mirrored=matches[0];$('manual').open=false;matchNik(nik);$('siksStatus').textContent=mirrorMessage;requestObservation();}
+        else {forgetObservation();mirrored=null;exactNik='';mirrorMessage='Identitas KPM berubah atau ganda. Salin ulang NIK pengurus.';$('siksStatus').textContent=mirrorMessage;$('launch').textContent='Asisten Eviden · '+mirrorMessage;}
       } else if(exactNik)matchNik(exactNik);
       else if(mirrorBusy||mirrorMessage){$('siksStatus').textContent=mirrorMessage;list();}
       else{list();const r=rows.find(x=>x.kpmId===old);if(r)show(r);}
@@ -268,13 +338,14 @@ export function mountEvidence(owner, call, today, demo=false) {
     }catch{if(id===seq)$('info').textContent='Daftar gagal dimuat. Coba Muat ulang.';}
     finally{if(id===seq){$('q').disabled=false;$('callSiks').disabled=!ready;}}
   }
-  $('callSiks').onclick=()=>{mirrored=null;mirrorBusy=false;mirrorMessage='';return callSiks();};
-  $('q').oninput=()=>{mirrored=null;mirrorBusy=false;mirrorMessage='';clipSeq++;exactNik='';$('siksStatus').textContent='';const value=$('q').value.trim();if(/^[0-9]{16}$/.test(value))matchNik(value);else{clear();list();}};
+  $('callSiks').onclick=()=>{forgetObservation();mirrored=null;mirrorBusy=false;mirrorMessage='';return callSiks();};
+  $('q').oninput=()=>{forgetObservation();mirrored=null;mirrorBusy=false;mirrorMessage='';clipSeq++;exactNik='';$('siksStatus').textContent='';const value=$('q').value.trim();if(/^[0-9]{16}$/.test(value))matchNik(value);else{clear();list();}};
   $('period').onchange=()=>{if(selected)show(selected);};
   $('reload').onclick=load;
   $('launch').onclick=()=>{dlg.showModal();$('manual').open=!mirrored;load();};
   $('close').onclick=()=>dlg.close();dlg.onclose=reset;
-  return ()=>{stopFormProvider();window.removeEventListener('message',bridgeMessage);reset();dlg.close();host.remove();};
+  return ()=>{forgetObservation();mirrored=null;stopFormProvider();window.removeEventListener('message',bridgeMessage);reset();dlg.close();host.remove();};
 }
+
 
 

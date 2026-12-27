@@ -25,6 +25,8 @@ const meta={
 };
 const rpcCalls=[];
 let savedCommitment;
+const observationsByKpm=new Map();
+let observationFailure=false;
 const db={rpc:async(name,params)=>{
  rpcCalls.push({name,params});
  if(name==='direktori')return {data:meta};
@@ -36,6 +38,15 @@ const db={rpc:async(name,params)=>{
  }
  if(name==='info_bukti')return {data:{}};
  if(name==='bukti_laporan')return {data:Object.fromEntries(params.daftar.map(id=>[id,{komitmen:'data:image/png;base64,AA=='}]))};
+ if(name==='komponen_siks'){
+  if(observationFailure)throw Error('observation unavailable');
+  const a=observationsByKpm.get(params.kid)||[];
+  if(params.aksi==='rekam'&&!a.some(x=>x.period===params.periode&&x.component===params.tipe&&x.name===params.anggota)){
+    a.push({period:params.periode,component:params.tipe,name:params.anggota});observationsByKpm.set(params.kid,a);
+  }
+  const g=params.kid==='a'?'g':'h';
+  return {data:{kpmId:params.kid,complete:false,componentDetails:JSON.parse(groupMembers[g][params.kid].detail),componentNames:groupMembers[g][params.kid].nama_komponen,observations:a.slice()}};
+ }
  if(name==='komitmen_produksi'){savedCommitment=params;return {data:true};}
  throw Error('RPC tidak dikenal: '+name);
 }};
@@ -66,6 +77,12 @@ assert.equal(reportsB.length,2);
 assert.deepEqual(reportsB.map(r=>r.personName),['Ayu','Rani']);
 assert(reportsB.every(r=>r.src));
 await assert.rejects(call('evidenceMonth','unknown','2026-11'));
+await assert.rejects(call('getSiksObservation',{kpmId:'unknown',nik:'0000000000000012'}));
+const previewCall=new Function('db','window',src.slice(src.indexOf('export async function read')).replaceAll('export ','').replace('import.meta.env.VITE_PREVIEW_READONLY === "1"','true')+'\nctx=arguments[2];return (fn,...a)=>action(fn,"session",...a)')(db,{...window},session);
+await assert.rejects(previewCall('recordSiksObservation',{kpmId:'a',nik:'0000000000000012',period:'2026-12',componentType:'LANSIA',personName:'Budi'}),/Mode uji aman/);
+
+await assert.rejects(call('recordSiksObservation',{kpmId:'a',nik:'0000000000000012',period:'2026-99',componentType:'LANSIA',personName:'Budi'}));
+session.owner=false;await assert.rejects(call('getSiksObservation',{kpmId:'a',nik:'0000000000000012'}));session.owner=true;
 await assert.rejects(call('evidenceMonth','a','2026-14'));
 const overview=await call('getKetuaCommitmentPageData','2026-11');
 assert.equal(overview.overview.rows.length,2);
@@ -133,6 +150,7 @@ const firstHost=hostNodes.at(-1);
 let directoryOverride=null,requested=[];
 const dispose=mountEvidence(true,async(fn,k,p)=>{
  if(fn==='getKpmDirectory')return directoryOverride??call(fn,{});
+ if(fn==='getSiksObservation'||fn==='recordSiksObservation')return call(fn,k);
  requested.push({fn,k,p});
  if(k==='a'){await wait(35);return call(fn,k,p)}
  if(p==='2026-11')throw Error();
@@ -276,12 +294,17 @@ const closedSelection=await formSend('lookup',{nik:'0000000000000012'});
 assert.equal(closedSelection.ok,true);assert.match(els.launch.textContent,/Test A/);assert.equal(els.dialog.open,false);
 let draft=await formSend('prepare',{selectionId:closedSelection.selectionId,personName:'Budi',period:'2026-11',componentType:'LANSIA',allowChoices:true});
 assert.equal(draft.match,'exact');assert.equal(draft.photo,'data:image/png;base64,AA==');assert.equal(els.dialog.open,false,'background preparation must not open the modal');
+assert.deepEqual(observationsByKpm.get('a'),[{period:'2026-11',component:'LANSIA',name:'Budi'}],'member seen in SIKS is saved while dialog closed');
+assert.equal(draft.observations,undefined,'no local observation data sent to SIKS');
 els.launch.onclick();await wait(75);
 assert.match(els.info.textContent,/Test A/);assert.equal(find(els.cards,'article').length,12);
 assert.equal(els.manual.open,false);
+assert.equal(els.observedPanel.hidden,false);
+assert.match(els.observedStatus.textContent,/Budi|pengamatan tersimpan/);
 // Copying a new NIK into the V2 provider changes the open panel directly.
 await formSend('lookup',{nik:'0000000000000034'});await wait(10);
 assert.match(els.info.textContent,/Test B/);assert.equal(find(els.cards,'article').length,0);
+assert(!els.observedStatus.textContent.includes('Budi'),'previous family observation cleared');
 const newSelection=await formSend('lookup',{nik:'0000000000000012'});await wait(70);
 assert.match(els.info.textContent,/Test A/);assert.equal(find(els.cards,'article').length,12);
 draft=await formSend('prepare',{selectionId:newSelection.selectionId,personName:'Budi',period:'2026-11',componentType:'LANSIA',allowChoices:true});
@@ -290,6 +313,13 @@ assert.equal(draft.match,'exact');
 const focused=find(els.cards.children[1],'article').find(a=>a.className==='focus');
 assert.equal(find(focused,'img')[0].src,draft.photo,'same photo in form provider and preview');
 assert.match(els.siksStatus.textContent,/Formulir November 2026/);
+assert.match(els.observedStatus.textContent,/tercatat: Budi/);
+assert.equal(observationsByKpm.get('a').length,1,'repeated form request does not duplicate observation');
+observationFailure=true;
+draft=await formSend('prepare',{selectionId:newSelection.selectionId,personName:'Budi',period:'2026-11',componentType:'LANSIA',allowChoices:true});
+await wait(60);assert.equal(draft.match,'exact','observation failure must not block evidence');
+assert.match(els.observedStatus.textContent,/belum tersimpan/);
+observationFailure=false;
 await formSend('lookup',{nik:'0000000000009999'});await wait(5);
 assert.equal(els.cards.children.length,0);assert.match(els.siksStatus.textContent,/tidak ditemukan/);
 els.close.onclick();
@@ -301,4 +331,5 @@ dispose();assert.ok(secondHost.removed);assert.equal(els.list.children.length,0)
 disposeFirst();assert.equal(hostNodes.filter(x=>!x.removed).length,0);
 assert.equal(bridgeListeners.size,0);
 console.log('OK • Asisten, panggil SIKS-NG, pencocokan NIK, duplikasi, clipboard, mode satu klik, origin, token, urutan dan penutupan');
+
 
