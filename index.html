@@ -1238,6 +1238,7 @@ body.role-pendamping-nav #mainBottomNav button[data-role="KETUA"]{display:none!i
 <div class="field"><label>NIK (16 digit) *</label><input id="kNik" inputmode="numeric" maxlength="16"></div>
 <div class="field"><label>Jenis bantuan *</label><select id="kAssistance"><option value="">Pilih</option><option>PKH</option><option>BPNT</option><option>PKH + BPNT</option></select></div>
 <div class="field full"><label>Komponen dan jumlah anggota *</label><div id="kComponents"></div><div class="muted">Pilih komponen, lalu isi jumlah orang pada komponen tersebut. Komponen Non-Komponen bersifat opsional; tidak wajib dipilih untuk BPNT maupun PKH + BPNT.</div></div>
+<div class="field full" id="componentNameFields" hidden><label>Nama anggota untuk komponen berjumlah 2</label><div id="kComponentNames"></div><div class="muted">Jika Lansia berjumlah 2, isi nama Suami dan Istri. Jika Balita berjumlah 2, isi nama Balita ke-1 dan ke-2. Nama ini akan dipakai kembali saat pencatatan komitmen dan Asisten Eviden.</div></div>
 <div class="field"><label>Kampung *</label><input id="kKampung"></div><div class="field"><label>RT *</label><input id="kRt"></div><div class="field"><label>RW *</label><input id="kRw"></div><div class="field"><label>Desa/Kelurahan *</label><input id="kDesa"></div>
 <div class="field"><label>Kohor *</label><input id="kKohor" placeholder="Masukkan kohor KPM"></div>
 <div class="field full"><label>Foto identitas KPM *</label><div class="photo">
@@ -1770,11 +1771,25 @@ function doLogout(){
  setTimeout(()=>{const u=$('loginUser');if(u)u.focus();},0);
 }
 function key(s){return s.replace(/[^a-zA-Z0-9]/g,'_');}
-function renderComponents(){
- $('kComponents').innerHTML=components.map(c=>`<div class="component"><label style="display:flex;align-items:center;gap:7px;min-width:145px"><input type="checkbox" id="comp_${key(c)}" value="${c}" onchange="toggleComponent('${c}')"> ${c}</label><input id="count_${key(c)}" type="number" min="1" max="99" step="1" placeholder="Jumlah" disabled style="max-width:115px"></div>`).join('');
- $('kAssistance').onchange=applyAssistanceRules;applyAssistanceRules();
+const pairedComponentNames={Lansia:['Lansia Suami','Lansia Istri'],Balita:['Balita ke-1','Balita ke-2']};
+let componentNameDraft={};
+function renderComponentNames(saved){
+ const host=$('kComponentNames'),wrap=$('componentNameFields');
+ if(!host||!wrap)return;
+ if(saved&&typeof saved==='object')componentNameDraft={...saved};
+ else host.querySelectorAll('[data-component-name]').forEach(input=>{componentNameDraft[input.dataset.componentName]=input.value;});
+ const fields=[];
+ Object.entries(pairedComponentNames).forEach(([component,names])=>{
+  if($('comp_'+key(component))?.checked&&Number($('count_'+key(component))?.value)===2)fields.push(...names);
+ });
+ wrap.hidden=!fields.length;
+ host.innerHTML=fields.length?'<div class="grid">'+fields.map(name=>`<div class="field"><label for="componentName_${key(name)}">${esc(name)} (Nama) *</label><input id="componentName_${key(name)}" data-component-name="${esc(name)}" maxlength="80" autocomplete="off" placeholder="Nama lengkap" value="${esc(componentNameDraft[name]||'')}"></div>`).join('')+'</div>':'';
 }
-function toggleComponent(c){const checked=$('comp_'+key(c)).checked;$('count_'+key(c)).disabled=!checked;if(!checked)$('count_'+key(c)).value='';}
+function renderComponents(){
+ $('kComponents').innerHTML=components.map(c=>`<div class="component"><label style="display:flex;align-items:center;gap:7px;min-width:145px"><input type="checkbox" id="comp_${key(c)}" value="${c}" onchange="toggleComponent('${c}')"> ${c}</label><input id="count_${key(c)}" type="number" min="1" max="99" step="1" placeholder="Jumlah" onchange="renderComponentNames()" disabled style="max-width:115px"></div>`).join('');
+ $('kAssistance').onchange=applyAssistanceRules;applyAssistanceRules();renderComponentNames();
+}
+function toggleComponent(c){const checked=$('comp_'+key(c)).checked;$('count_'+key(c)).disabled=!checked;if(!checked)$('count_'+key(c)).value='';renderComponentNames();}
 function applyAssistanceRules(){const box=$('comp_Non_Komponen'),count=$('count_Non_Komponen');box.disabled=false;count.disabled=!box.checked;}
 async function previewAndCompress(input,previewId,targetId){const f=input.files[0];if(!f)return;try{const result=await compressImage(f);$(previewId).src=result.dataUrl;$(previewId).style.display='block';$(targetId||input.id).dataset.compressed=JSON.stringify(result);}catch(e){alert('Foto gagal diproses: '+e.message);input.value='';}}
 function compressImage(file){return new Promise((resolve,reject)=>{const img=new Image(),url=URL.createObjectURL(file);img.onload=()=>{let w=img.width,h=img.height,max=1600;if(w>max||h>max){const ratio=Math.min(max/w,max/h);w=Math.round(w*ratio);h=Math.round(h*ratio);}const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);let q=.78,data=c.toDataURL('image/jpeg',q);while(data.length>440000&&q>.4){q-=.08;data=c.toDataURL('image/jpeg',q);}URL.revokeObjectURL(url);resolve({base64:data.split(',')[1],mime:'image/jpeg',ext:'jpg',dataUrl:data});};img.onerror=()=>reject(new Error('Berkas gambar tidak terbaca.'));img.src=url;});}
@@ -1794,12 +1809,21 @@ async function saveKpmUi(){
     componentDetails[c]=n;
    }
   });
+  const componentNames={};
+  Object.entries(pairedComponentNames).forEach(([component,names])=>{
+   if(componentDetails[component]!==2)return;
+   names.forEach(name=>{
+    const value=String($('componentName_'+key(name))?.value||'').trim().replace(/\s+/g,' ');
+    if(!/^[A-Za-z .’'-]{1,80}$/.test(value)||!/[A-Za-z]/.test(value))throw new Error('Isi nama '+name+' dengan benar.');
+    componentNames[name]=value;
+   });
+  });
   const aid=$('kAssistance').value;
   if(aid==='PKH'&&!Object.keys(componentDetails).length)throw new Error('Pilih minimal satu komponen PKH.');
   const p=JSON.parse($('kPhoto').dataset.compressed||'null');
   if(!editingKpmId&&!p)throw new Error('Pilih foto identitas KPM.');
   const data={
-   name:$('kName').value,nik:$('kNik').value,assistance:aid,componentDetails,
+   name:$('kName').value,nik:$('kNik').value,assistance:aid,componentDetails,componentNames,
    kampung:$('kKampung').value,rt:$('kRt').value,rw:$('kRw').value,
    desa:$('kDesa').value,kohor:$('kKohor').value,photo:p
   };
@@ -1829,7 +1853,14 @@ async function saveKpmUi(){
   }
  }
 }
-function resetKpm(clearStatus=true){editingKpmId='';$('saveKpmButton').textContent='Simpan KPM';['kName','kNik','kKampung','kRt','kRw','kDesa','kKohor'].forEach(id=>$(id).value='');$('kAssistance').value='';$('kPhoto').value='';$('kPhotoCamera').value='';delete $('kPhoto').dataset.compressed;$('kPreview').style.display='none';components.forEach(c=>{$('comp_'+key(c)).checked=false;$('comp_'+key(c)).disabled=false;$('count_'+key(c)).value='';$('count_'+key(c)).disabled=true;});if(clearStatus)$('kStatus').className='status';}
+function resetKpm(clearStatus=true){
+ editingKpmId='';$('saveKpmButton').textContent='Simpan KPM';
+ ['kName','kNik','kKampung','kRt','kRw','kDesa','kKohor'].forEach(id=>$(id).value='');
+ $('kAssistance').value='';$('kPhoto').value='';$('kPhotoCamera').value='';delete $('kPhoto').dataset.compressed;$('kPreview').style.display='none';
+ components.forEach(c=>{$('comp_'+key(c)).checked=false;$('comp_'+key(c)).disabled=false;$('count_'+key(c)).value='';$('count_'+key(c)).disabled=true;});
+ componentNameDraft={};renderComponentNames({});
+ if(clearStatus)$('kStatus').className='status';
+}
 let searchTimer;
 async function searchEditKpmUi(){clearTimeout(searchTimer);searchTimer=setTimeout(async()=>{try{const q=$('searchEditKpm').value;if(q.trim().length<2){$('editKpmResults').innerHTML='';return;}const rs=await callServer('searchKpm',token,q);$('editKpmResults').innerHTML=rs.map(k=>`<div class="result"><img id="editPhoto_${key(k.kpmId)}" alt="Foto KPM"><div class="info"><strong>${esc(k.name)}</strong><div class="muted">NIK: ${esc(k.nik)} • ${esc(k.assistance)} • ${esc(k.groupName||'')}</div></div><div class="row" style="gap:6px;flex-shrink:0"><button class="btn" onclick="openKpmEditUi('${k.kpmId}')">Edit</button><button class="btn danger" type="button" onclick="deleteKpmUi('${k.kpmId}','${esc(k.name)}','${esc(k.nik)}')">Hapus</button></div></div>`).join('')||'<p class="muted">KPM tidak ditemukan.</p>';rs.forEach(k=>queueKpmPhoto(k.kpmId,$('editPhoto_'+key(k.kpmId))));}catch(e){status('kStatus',e.message,'err');}},300);}
 async function deleteKpmUi(id,name,nik){
@@ -1848,7 +1879,7 @@ async function deleteKpmUi(id,name,nik){
  }
 }
 
-async function openKpmEditUi(id){try{const k=await callServer('getKpmForEdit',token,id);if(!k)throw new Error('Data KPM tidak ditemukan.');editingKpmId=k.kpmId;$('kName').value=k.name||'';$('kNik').value=k.nik||'';$('kAssistance').value=k.assistance||'';$('kKampung').value=k.kampung||'';$('kRt').value=k.rt||'';$('kRw').value=k.rw||'';$('kDesa').value=k.desa||'';$('kKohor').value=k.kohor||'';components.forEach(c=>{const n=Number((k.componentDetails||{})[c]||0);$('comp_'+key(c)).checked=n>0;$('count_'+key(c)).value=n>0?n:'';$('count_'+key(c)).disabled=n<=0;});applyAssistanceRules();$('kPhoto').value='';$('kPhotoCamera').value='';delete $('kPhoto').dataset.compressed;$('kPreview').style.display='none';$('saveKpmButton').textContent='Simpan Perubahan KPM';status('kStatus','Mode edit aktif. Perbaiki data yang diperlukan; foto boleh dikosongkan jika tidak diganti.','ok');$('page-kpm').scrollIntoView({behavior:'smooth',block:'start'});}catch(e){status('kStatus',e.message,'err');}}
+async function openKpmEditUi(id){try{const k=await callServer('getKpmForEdit',token,id);if(!k)throw new Error('Data KPM tidak ditemukan.');editingKpmId=k.kpmId;$('kName').value=k.name||'';$('kNik').value=k.nik||'';$('kAssistance').value=k.assistance||'';$('kKampung').value=k.kampung||'';$('kRt').value=k.rt||'';$('kRw').value=k.rw||'';$('kDesa').value=k.desa||'';$('kKohor').value=k.kohor||'';components.forEach(c=>{const n=Number((k.componentDetails||{})[c]||0);$('comp_'+key(c)).checked=n>0;$('count_'+key(c)).value=n>0?n:'';$('count_'+key(c)).disabled=n<=0;});renderComponentNames(k.componentNames||{});applyAssistanceRules();$('kPhoto').value='';$('kPhotoCamera').value='';delete $('kPhoto').dataset.compressed;$('kPreview').style.display='none';$('saveKpmButton').textContent='Simpan Perubahan KPM';status('kStatus','Mode edit aktif. Perbaiki data yang diperlukan; foto boleh dikosongkan jika tidak diganti.','ok');$('page-kpm').scrollIntoView({behavior:'smooth',block:'start'});}catch(e){status('kStatus',e.message,'err');}}
 
 function searchCommitUi(){clearTimeout(searchTimer);searchTimer=setTimeout(async()=>{try{const rs=await callServer('searchKpm',token,$('searchCommit').value);$('commitResults').innerHTML=rs.map(k=>`<div class="result"><img id="searchPhoto_${key(k.kpmId)}" alt="Foto KPM"><div class="info"><strong>${esc(k.name)}</strong><div class="muted">NIK: ${esc(k.nik)} • ${esc(k.assistance)} • Kohor: ${esc(k.kohor)}</div></div><button class="btn" onclick="chooseKpm('${k.kpmId}')">Pilih</button></div>`).join('')||'<p class="muted">Tidak ada KPM ditemukan.</p>';rs.forEach(k=>loadKpmPhoto(k.kpmId,$('searchPhoto_'+key(k.kpmId))));}catch(e){status('commitStatus',e.message,'err');}},350);}
 
@@ -2065,7 +2096,7 @@ async function chooseKpm(id){
  if(!row){status('commitStatus','Data KPM tidak ditemukan pada daftar. Muat ulang daftar lalu coba kembali.','err');return;}
  selectedKpm={
   kpmId:row.kpmId,name:row.name,nik:row.nik,assistance:row.assistance,
-  components:row.componentsText||'',componentDetails:row.componentDetails||{},
+  components:row.componentsText||'',componentDetails:row.componentDetails||{},componentNames:row.componentNames||{},
   kohor:row.kohor||'',kampung:row.kampung||'',rt:row.rt||'',rw:row.rw||'',desa:row.desa||''
  };
  $('selectedKpm').innerHTML=`<img id="selectedKpmPhoto" alt="Foto KPM"><div class="info"><strong>${esc(selectedKpm.name)}</strong><div class="muted">NIK: ${esc(selectedKpm.nik)}<br>${esc(selectedKpm.assistance)} • Kohor: ${esc(selectedKpm.kohor)}<br>${esc(selectedKpm.kampung)}, RT ${esc(selectedKpm.rt)}/RW ${esc(selectedKpm.rw)}, ${esc(selectedKpm.desa)}</div></div>`;
@@ -2078,7 +2109,7 @@ async function chooseKpm(id){
   const prior=(row.submittedReports||[]).filter(x=>String(x.component)===String(c));
   const priorPhotos=prior.length?`<div class="panel" style="padding:10px;background:#f4faf5;margin:8px 0"><b>Dokumentasi komitmen yang sudah tersimpan</b>${prior.map(p=>`<div style="margin-top:8px"><div class="muted">Hasil: ${esc(p.result||'-')} • Status: ${esc(p.status||'-')} • Waktu input: ${esc(p.inputAt||'-')}</div>${p.hasPhoto&&p.reportId?`<img class="commit-proof-photo" data-report-id="${esc(p.reportId)}" alt="Foto komponen ${esc(c)} yang tersimpan" loading="lazy" style="display:block;max-width:100%;max-height:260px;object-fit:contain;border-radius:8px;margin-top:6px;background:#f4f4f4">`:'<div class="muted">Tidak ada foto tersimpan pada laporan ini.</div>'}</div>`).join('')}</div>`:'';
   if(role&&prior.length)return start+'<div class="panel"><b>'+esc(c)+'</b><p>'+esc(prior[0].personName||'')+'</p>'+priorPhotos+'</div>'+end;
-  const nameField=role?`<div class="field"><label for="name_${kc}">Nama ${esc(role)} *</label><input id="name_${kc}" maxlength="80" autocomplete="off" placeholder="Nama lengkap"></div>`:'';
+  const savedName=(selectedKpm.componentNames||{})[c]||'';
   return start+`<div class="panel" style="padding:12px"><div class="row" style="justify-content:space-between"><b>${esc(c)}</b><span class="pill">Jumlah: ${esc(count)}</span></div>${priorPhotos}${nameField}<div class="field"><label>Hasil pemantauan Ketua</label><select aria-label="Hasil ${esc(c)}" id="result_${kc}" onchange="this.nextElementSibling.textContent=this.value"><option value="">Pilih hasil</option><option>Memenuhi</option><option>Tidak Memenuhi</option><option>Perlu Verifikasi Lanjutan</option></select><small class="choice-text"></small></div><div class="field"><label for="notes_${kc}">Keterangan</label><textarea id="notes_${kc}"></textarea></div><div class="field"><label>Foto bukti komponen (pratinjau sebelum disimpan)</label><input id="photo_${kc}" type="hidden"><div class="row"><label class="btn secondary">Foto / Kamera<input type="file" accept="image/*" capture="environment" style="display:none" onchange="previewAndCompress(this,'prev_${kc}','photo_${kc}')"></label><label class="btn secondary">Galeri<input type="file" accept="image/*" style="display:none" onchange="previewAndCompress(this,'prev_${kc}','photo_${kc}')"></label></div><img id="prev_${kc}" class="preview"></div></div>`+end;
  }).join(''):'<div class="status" style="display:block">BPNT murni tidak memiliki komponen PKH. Tekan Simpan untuk mencatat sesi ini sebagai SUDAH / SUDAH KOMITMEN otomatis. Tidak perlu hasil pemantauan atau foto bukti komitmen.</div>';
  $('commitItems').querySelectorAll('.commit-proof-photo').forEach(img=>queueCommitmentPhoto(img.dataset.reportId,img));
