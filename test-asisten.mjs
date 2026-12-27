@@ -12,7 +12,7 @@ const db={rpc:async(name,params)=>{
  assert.ok(Object.hasOwn(data,name));return {data:data[name]};
 }};
 const session={owner:true,members:[{kpmId:'a',groupId:'g',name:'Test',groupName:'Group'}],groups:[{groupId:'g'}]};
-const call=new Function('db','window',src.slice(src.indexOf('export async function read')).replaceAll('export ','')+'\nctx=arguments[2];return (fn,...a)=>action(fn,"session",...a)')(db,{},session);
+const call=new Function('db','window',src.slice(src.indexOf('export async function read')).replaceAll('export ','').replace('import.meta.env.VITE_PREVIEW_READONLY === "1"','false')+'\nctx=arguments[2];return (fn,...a)=>action(fn,"session",...a)')(db,{},session);
 const reports=await call('evidenceMonth','a','2026-11');
 assert.equal(reports.length,1);assert.equal(reports[0].personName,'Demo');
 assert.ok(reports[0].src);
