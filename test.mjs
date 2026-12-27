@@ -329,7 +329,7 @@ await assert.rejects(
   { code: "42501" },
 );
 await login(4);
-let report = (await action("daftar")).rows[0];
+let report = (await action("daftar")).rows.find((r) => r.bagian === "Non-Komponen");
 assert.equal(await action("foto", { id: report.id }), foto);
 const review = { id: report.id, versi: 1, status: "Koreksi", pesan: "Cek" };
 await assert.rejects(action("tinjau", review));
