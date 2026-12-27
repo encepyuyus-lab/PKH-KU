@@ -26,7 +26,7 @@ class El {
  attachShadow(){return this}
  getElementById(id){return els[id]??=new El(id)}
  querySelector(id){return this.getElementById(id)}
- append(x){this.children.push(x)}
+ append(x){this.children=this.children.filter(y=>y!==x);this.children.push(x)}
  setAttribute(){}
  set src(v){this.onload()}
  replaceChildren(){this.children=[]}
@@ -56,6 +56,13 @@ assert.equal(find(els.cards,'article').length,3);
 assert.equal(find(els.cards,'a').length,0);
 let check=find(els.cards,'input')[0];check.checked=true;check.onchange();
 assert.equal(find(els.cards,'a')[0].download,'eviden_202610_Lansia_Suami.png');
+const pick=find(els.cards,'select')[0];
+assert.equal(pick.children.length,4);
+pick.value=pick.children[1].value;pick.onchange();
+assert.equal(check.checked,false);
+assert.equal(find(els.cards,'a').length,0);
+check.checked=true;check.onchange();
+assert.equal(find(els.cards,'button')[0].textContent,'Salin catatan');
 els.period.value='2027-0';els.period.onchange();await wait(60);
 assert.equal(els.cards.children[0].children[0].textContent,'Januari 2027');
 dispose();assert.ok(els.host.removed);assert.equal(els.list.children.length,0);
