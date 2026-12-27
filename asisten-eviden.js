@@ -1,3 +1,4 @@
+import {mountFormProvider} from './asisten-form.js';
 const EVIDENCE_HOST_ID = 'pkhAsistenEvidenceHost';
 
 export function mountEvidence(owner, call, today, demo=false) {
@@ -11,6 +12,7 @@ export function mountEvidence(owner, call, today, demo=false) {
   host.id=EVIDENCE_HOST_ID;
   anchor.before(host);
   const root=host.attachShadow({mode:'closed'});
+  const stopFormProvider=demo?()=>{}:mountFormProvider(call);
   root.innerHTML=`
   <style>
   :host{display:block;margin-top:14px;font:15px/1.45 system-ui;color:#173e36}
@@ -222,5 +224,5 @@ export function mountEvidence(owner, call, today, demo=false) {
   $('reload').onclick=load;
   $('launch').onclick=()=>{dlg.showModal();load();};
   $('close').onclick=()=>dlg.close();dlg.onclose=reset;
-  return ()=>{window.removeEventListener('message',bridgeMessage);reset();dlg.close();host.remove();};
+  return ()=>{stopFormProvider();window.removeEventListener('message',bridgeMessage);reset();dlg.close();host.remove();};
 }
