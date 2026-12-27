@@ -3,15 +3,23 @@ import assert from 'node:assert/strict';
 import {mountEvidence} from './asisten-eviden.js';
 const src=readFileSync(new URL('./produksi.js',import.meta.url),'utf8');
 const groupRows={
- g:[{kid:'a',id:'one',bagian:'Lansia Suami',data:{nama_anggota:'Budi'},foto:true}],
- h:[{kid:'b',id:'two',bagian:'Balita ke-1',data:{nama_anggota:'Ayu'},foto:true}],
+ g:[
+  {kid:'a',id:'one',bagian:'Lansia Suami',data:{nama_anggota:'Budi'},foto:true},
+  {kid:'a',id:'two',bagian:'Lansia Istri',data:{nama_anggota:'Sari'},foto:true},
+  {kid:'a',id:'three',bagian:'Balita ke-1',data:{nama_anggota:'Ayu'},foto:true},
+  {kid:'a',id:'four',bagian:'Balita ke-2',data:{nama_anggota:'Rani'},foto:true},
+ ],
+ h:[
+  {kid:'b',id:'five',bagian:'Balita ke-1',data:{nama_anggota:'Ayu'},foto:true},
+  {kid:'b',id:'six',bagian:'Balita ke-2',data:{nama_anggota:'Rani'},foto:true},
+ ],
 };
 const groupMembers={
- g:{a:{detail:'{"Lansia":2}',nama_komponen:{'Lansia Suami':'Budi','Lansia Istri':'Sari'}}},
+ g:{a:{detail:'{"Lansia":2,"Balita":2}',nama_komponen:{'Lansia Suami':'Budi','Lansia Istri':'Sari','Balita ke-1':'Ayu','Balita ke-2':'Rani'}}},
  h:{b:{detail:'{"Balita":2}',nama_komponen:{'Balita ke-1':'Ayu','Balita ke-2':'Rani'}}},
 };
 const meta={
- a:{nik:'0012',komponen:'Lansia',komit:false},
+ a:{nik:'0012',komponen:'Lansia, Balita',komit:false},
  b:{nik:'0034',komponen:'Balita',komit:false},
 };
 const rpcCalls=[];
@@ -48,25 +56,43 @@ assert.deepEqual(edited.componentNames,{'Lansia Suami':'Budi','Lansia Istri':'Sa
 const editedB=await call('getKpmForEdit','b');
 assert.deepEqual(editedB.componentNames,{'Balita ke-1':'Ayu','Balita ke-2':'Rani'});
 const reports=await call('evidenceMonth','a','2026-11');
-assert.equal(reports.length,1);assert.equal(reports[0].personName,'Budi');assert.ok(reports[0].src);
+assert.equal(reports.length,4);
+assert.deepEqual(reports.map(r=>r.personName),['Budi','Sari','Ayu','Rani']);
+assert.deepEqual(reports.map(r=>r.component),['Lansia Suami','Lansia Istri','Balita ke-1','Balita ke-2']);
+assert(reports.every(r=>r.src));
 const reportsB=await call('evidenceMonth','b','2026-11');
-assert.equal(reportsB.length,1);assert.equal(reportsB[0].personName,'Ayu');assert.ok(reportsB[0].src);
+assert.equal(reportsB.length,2);
+assert.deepEqual(reportsB.map(r=>r.personName),['Ayu','Rani']);
+assert(reportsB.every(r=>r.src));
 await assert.rejects(call('evidenceMonth','unknown','2026-11'));
 await assert.rejects(call('evidenceMonth','a','2026-14'));
 const overview=await call('getKetuaCommitmentPageData','2026-11');
 assert.equal(overview.overview.rows.length,2);
 const rowA=overview.overview.rows.find(x=>x.kpmId==='a');
 const rowB=overview.overview.rows.find(x=>x.kpmId==='b');
-assert.deepEqual(rowA.components,['Lansia Suami','Lansia Istri']);
+assert.deepEqual(rowA.components,['Lansia Suami','Lansia Istri','Balita ke-1','Balita ke-2']);
 assert.deepEqual(rowB.components,['Balita ke-1','Balita ke-2']);
 assert.deepEqual(rowA.componentNames,groupMembers.g.a.nama_komponen);
 assert.deepEqual(rowB.componentNames,groupMembers.h.b.nama_komponen);
-assert.equal(rowA.submittedCount,1);
-assert.equal(rowB.submittedCount,1);
-await call('saveCommitment',{kpmId:'b',period:'2026-11',items:[{component:'Balita ke-1',personName:'Ayu',result:'Memenuhi',notes:'',photo:{mime:'image/png',base64:'AA=='}}]});
+assert.equal(rowA.submittedCount,4);
+assert.equal(rowB.submittedCount,2);
+await call('saveCommitment',{kpmId:'a',period:'2026-11',items:[
+ {component:'Lansia Suami',personName:'Budi',result:'Memenuhi',notes:'',photo:{mime:'image/png',base64:'AA=='}},
+ {component:'Lansia Istri',personName:'Sari',result:'Memenuhi',notes:'',photo:{mime:'image/png',base64:'AA=='}},
+ {component:'Balita ke-1',personName:'Ayu',result:'Memenuhi',notes:'',photo:{mime:'image/png',base64:'AA=='}},
+ {component:'Balita ke-2',personName:'Rani',result:'Memenuhi',notes:'',photo:{mime:'image/png',base64:'AA=='}},
+]});
+assert.equal(savedCommitment.grup,'g');
+assert.equal(savedCommitment.kid,'a');
+assert.deepEqual(savedCommitment.items.map(x=>x.bagian),['Lansia Suami','Lansia Istri','Balita ke-1','Balita ke-2']);
+assert.deepEqual(savedCommitment.items.map(x=>x.nama_anggota),['Budi','Sari','Ayu','Rani']);
+await call('saveCommitment',{kpmId:'b',period:'2026-11',items:[
+ {component:'Balita ke-1',personName:'Ayu',result:'Memenuhi',notes:'',photo:{mime:'image/png',base64:'AA=='}},
+ {component:'Balita ke-2',personName:'Rani',result:'Memenuhi',notes:'',photo:{mime:'image/png',base64:'AA=='}},
+]});
 assert.equal(savedCommitment.grup,'h');
 assert.equal(savedCommitment.kid,'b');
-assert.equal(savedCommitment.items[0].bagian,'Balita ke-1');
+assert.deepEqual(savedCommitment.items.map(x=>x.bagian),['Balita ke-1','Balita ke-2']);
 assert(rpcCalls.some(x=>x.name==='layanan'&&x.params.aksi==='anggota'&&x.params.grup_id==='h'));
 session.owner=false;await assert.rejects(call('evidenceMonth','a','2026-10'));session.owner=true;
 const els={},documentNodes={},hostNodes=[];
@@ -112,10 +138,22 @@ assert.match(els.cards.children[1].children[1].textContent,/Gagal/);
 assert.match(els.cards.children[0].children[1].textContent,/Belum/);
 els.q.value='0012';els.q.oninput();assert.equal(els.list.children.length,1);
 els.list.children[0].onclick();await wait(60);
-assert.equal(find(els.cards,'article').length,3);
+assert.equal(find(els.cards,'article').length,12);
 assert.equal(find(els.cards,'a').length,0);
 let check=find(els.cards,'input')[0];check.checked=true;check.onchange();
 assert.equal(find(els.cards,'a')[0].download,'eviden_202610_lansia_suami_budi.png');
+const firstMonthCards=find(els.cards,'article').slice(0,4);
+const expectedFiles=[
+ 'eviden_202610_lansia_suami_budi.png',
+ 'eviden_202610_lansia_istri_sari.png',
+ 'eviden_202610_balita_ke_1_ayu.png',
+ 'eviden_202610_balita_ke_2_rani.png',
+];
+for(let i=1;i<firstMonthCards.length;i++){
+ const memberCheck=find(firstMonthCards[i],'input')[0];
+ memberCheck.checked=true;memberCheck.onchange();
+ assert.equal(find(firstMonthCards[i],'a')[0].download,expectedFiles[i]);
+}
 const pick=find(els.cards,'select')[0];
 assert.equal(pick.children.length,4);
 pick.value=pick.children[1].value;pick.onchange();
