@@ -19,8 +19,8 @@ const groupMembers={
  h:{b:{detail:'{"Balita":2}',nama_komponen:{'Balita ke-1':'Ayu','Balita ke-2':'Rani'}}},
 };
 const meta={
- a:{nik:'0012',komponen:'Lansia, Balita',komit:false},
- b:{nik:'0034',komponen:'Balita',komit:false},
+ a:{nik:'0000000000000012',komponen:'Lansia, Balita',komit:false},
+ b:{nik:'0000000000000034',komponen:'Balita',komit:false},
 };
 const rpcCalls=[];
 let savedCommitment;
@@ -123,8 +123,10 @@ mountEvidence(false,call,'2026-12-27');assert.ok(!els.host);
 const wait=ms=>new Promise(done=>setTimeout(done,ms));
 const disposeFirst=mountEvidence(true,async()=>[], '2026-12-27');
 const firstHost=hostNodes.at(-1);
+let directoryOverride=null,requested=[];
 const dispose=mountEvidence(true,async(fn,k,p)=>{
- if(fn==='getKpmDirectory')return call(fn,{});
+ if(fn==='getKpmDirectory')return directoryOverride??call(fn,{});
+ requested.push({fn,k,p});
  if(k==='a'){await wait(35);return call(fn,k,p)}
  if(p==='2026-11')throw Error();
  return [];
@@ -164,10 +166,75 @@ check.checked=true;check.onchange();
 assert.equal(find(els.cards,'button')[0].textContent,'Salin catatan');
 els.period.value='2027-0';els.period.onchange();await wait(60);
 assert.equal(els.cards.children[0].children[0].textContent,'Januari 2027');
+// SIKS-NG lookup uses synthetic NIKs; no network request to SIKS-NG.
+let clipValue='0000000000000012',clipReads=0;
+const clip={readText:async()=>{clipReads++;return clipValue;}};
+Object.defineProperty(globalThis,'navigator',{configurable:true,value:{clipboard:clip}});
+assert.equal(clipReads,0,'clipboard must not be read on launch');
+els.period.value='2026-9';requested=[];
+await els.callSiks.onclick();await wait(60);
+assert.equal(clipReads,1);
+assert.match(els.info.textContent,/Test A/);
+assert.equal(els.q.value,'','do not expose the full copied NIK in search');
+assert.equal(els.list.children.length,1);
+assert.equal(find(els.cards,'article').length,12);
+assert.equal(requested.length,3);
+assert(requested.every(x=>x.k==='a'));
+assert.match(els.siksStatus.textContent,/KPM ditemukan/);
+assert.equal(find(els.cards,'a').length,0,'member and month confirmation still required');
+// A second exact match must replace the previous cards, never mix families.
+clipValue='0000000000000034';requested=[];
+await els.callSiks.onclick();await wait(60);
+assert.match(els.info.textContent,/Test B/);
+assert.equal(requested.length,3);
+assert(requested.every(x=>x.k==='b'));
+assert.equal(find(els.cards,'article').length,0);
+// Masked, short, arbitrary text and unmatched NIK must never trigger requests.
+for(const invalid of ['0000000000******','0012','NIK: 0000000000000012','0000000000009999']){
+ clipValue=invalid;requested=[];
+ await els.callSiks.onclick();await wait(2);
+ assert.equal(els.cards.children.length,0);
+ assert.equal(requested.length,0);
+ assert.match(els.siksStatus.textContent,/16 digit|tidak ditemukan/);
+}
+// Browser permission denial and normal manual paste fallback.
+clip.readText=async()=>{throw Error('NotAllowedError');};
+await els.callSiks.onclick();
+assert.match(els.siksStatus.textContent,/Tempel NIK/);
+assert.equal(els.cards.children.length,0);
+requested=[];els.q.value='0000000000000012';els.q.oninput();await wait(60);
+assert.match(els.info.textContent,/Test A/);
+assert(requested.every(x=>x.k==='a'));
+assert.equal(find(els.cards,'article').length,12);
+// A late clipboard response must not replace a newer manual search.
+let releaseClipboard;
+clip.readText=()=>new Promise(resolve=>{releaseClipboard=resolve});
+let pending=els.callSiks.onclick();
+els.q.value='0000000000000034';els.q.oninput();
+releaseClipboard('0000000000000012');await pending;await wait(60);
+assert.match(els.info.textContent,/Test B/);
+// Duplicate exact NIKs are blocked, including clicking either result.
+directoryOverride=[...(await call('getKpmDirectory',{})),{kpmId:'duplicate',name:'Duplicate',groupName:'Group D',nik:'0000000000000012'}];
+await els.reload.onclick();await wait(5);
+clip.readText=async()=> '0000000000000012';requested=[];
+await els.callSiks.onclick();
+assert.match(els.siksStatus.textContent,/lebih dari satu/);
+assert.equal(els.list.children.length,2);
+assert(els.list.children.every(x=>x.disabled));
+els.list.children[0].onclick();
+assert.equal(requested.length,0);
+assert.equal(els.cards.children.length,0);
+// Late reads on dialog close cannot reactivate the lookup.
+clip.readText=()=>new Promise(resolve=>{releaseClipboard=resolve});
+pending=els.callSiks.onclick();els.close.onclick();
+releaseClipboard('0000000000000012');await pending;
+assert.equal(els.cards.children.length,0);
+assert.equal(els.list.children.length,0);
+assert.equal(els.siksStatus.textContent,'');
 const secondHost=hostNodes.at(-1);
 assert.notEqual(firstHost,secondHost);
 assert.ok(firstHost.removed,'the previous launcher host must be removed');
 assert.equal(hostNodes.filter(x=>!x.removed).length,1,'only one Asisten Eviden launcher may remain');
 dispose();assert.ok(secondHost.removed);assert.equal(els.list.children.length,0);
 disposeFirst();assert.equal(hostNodes.filter(x=>!x.removed).length,0);
-console.log('OK • Asisten, multi-kelompok, nama anggota, dan unduhan');
+console.log('OK • Asisten, multi-kelompok, nama anggota, unduhan, panggil SIKS-NG, validasi NIK, duplikasi, izin clipboard, dan race/close');
