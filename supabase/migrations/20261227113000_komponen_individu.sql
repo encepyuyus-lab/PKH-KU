@@ -42,10 +42,18 @@ as $$
 declare
  dasar text;
 begin
- dasar:=coalesce(
-  nullif(btrim(new.info->>'komponen_dasar'),''),
-  nullif(btrim(new.info->>'komponen'),'')
- );
+ if tg_op='UPDATE'
+    and new.info->>'komponen' is not distinct from old.info->>'komponen' then
+  dasar:=coalesce(
+   nullif(btrim(new.info->>'komponen_dasar'),''),
+   nullif(btrim(new.info->>'komponen'),'')
+  );
+ else
+  dasar:=coalesce(
+   nullif(btrim(new.info->>'komponen'),''),
+   nullif(btrim(new.info->>'komponen_dasar'),'')
+  );
+ end if;
  if dasar is null then return new; end if;
 
  -- Simpan kategori induk untuk menjaga data asal dan memudahkan edit KPM.
