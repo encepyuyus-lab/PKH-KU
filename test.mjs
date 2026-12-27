@@ -244,12 +244,10 @@ assert.equal(pairedDirectory[kid].komit, true);
 // Simulasikan baris KPM lama sebelum migrasi: kategori masih berbentuk gabungan.
 // Jalankan kembali migrasi agar proses backfill diuji tanpa menyentuh database produksi.
 await db.exec("reset role");
-await db.exec("alter table pkh_private.rincian disable trigger normalisasi_slot_komponen");
 await db.query(
-  "update pkh_private.rincian set info=info||jsonb_build_object('komponen',$2) where kid=$1",
+  "update pkh_private.rincian set info=info||jsonb_build_object('komponen',$2::text) where kid=$1",
   [kid, "Lansia, Balita"],
 );
-await db.exec("alter table pkh_private.rincian enable trigger normalisasi_slot_komponen");
 await db.exec(readFileSync("supabase/migrations/20261227113000_komponen_individu.sql", "utf8"));
 await login(4);
 const backfilledMember = (await action("anggota"))[kid];
