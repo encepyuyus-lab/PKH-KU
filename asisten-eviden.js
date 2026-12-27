@@ -1,4 +1,5 @@
 import {mountFormProvider} from './asisten-form.js';
+import {evidencePolicy,evidenceKind,normEvidence} from './asisten-active.js';
 const EVIDENCE_HOST_ID = 'pkhAsistenEvidenceHost';
 
 export function mountEvidence(owner, call, today, demo=false) {
@@ -12,7 +13,6 @@ export function mountEvidence(owner, call, today, demo=false) {
   host.id=EVIDENCE_HOST_ID;
   anchor.before(host);
   const root=host.attachShadow({mode:'closed'});
-  const stopFormProvider=demo?()=>{}:mountFormProvider(call,message=>{const el=root.getElementById('backgroundStatus');if(el)el.textContent=message;});
   root.innerHTML=`
   <style>
   :host{display:block;margin-top:14px;font:15px/1.45 system-ui;color:#173e36}
@@ -32,15 +32,18 @@ export function mountEvidence(owner, call, today, demo=false) {
   small{display:block;color:#49655e;margin:6px 0;font-size:14px}p{margin:8px 0}
   .warn{color:#874700;background:#fff2d6;padding:8px;border-radius:8px}
   label{display:block;margin:10px 0}#info{font-weight:650;margin-bottom:12px}
-  @media(max-width:700px){#cards{grid-template-columns:1fr}main{padding:10px}}
+  #backgroundStatus{color:#075946;font-weight:650;margin:0 0 8px}details{margin:6px 0}summary{color:#075946;cursor:pointer;font-weight:600}#siksStatus{margin:4px 0}.active{color:#086249;font-weight:650}.focus{outline:2px solid #07805e;outline-offset:-2px}
+  @media(max-width:700px){main{padding:10px}section{padding:8px}img{height:136px}#cards{gap:6px}}
+  @media(max-width:460px){#cards{grid-template-columns:1fr}}
   </style>
   <button id="launch">Asisten Eviden <span> Buka →</span></button>
   <dialog aria-label="Asisten Eviden"><header><b>Asisten Eviden · Pendamping</b><button id="close">Tutup</button></header>
-  <main><small id="hint"></small><div id="siksCall"><button id="callSiks" class="primary" type="button" disabled>Panggil dari SIKS-NG</button><small>Salin NIK pengurus dari SIKS-NG, lalu klik tombol ini. Jika izin papan klip ditolak, tempel NIK lengkap ke kolom pencarian.</small><small id="backgroundStatus" role="status" aria-live="polite">Asisten formulir bekerja di latar belakang ketika penghubung V2 terhubung.</small><small id="bridgeStatus" role="status">Pencarian manual tersedia.</small><small id="siksStatus" role="status" aria-live="polite"></small></div><div class="bar">
-  <input id="q" aria-label="Cari keluarga" placeholder="Nama, NIK pengurus, atau kelompok" autocomplete="off">
-  <select id="period" aria-label="Periode"></select><button id="reload">Muat ulang</button></div>
-  <div id="list"></div><div id="info" role="status"></div><div id="cards"></div>
-  <small>Periksa anggota, kegiatan, dan bulan sebelum memakai foto. Tidak ada pengiriman ke SIKS-NG.</small></main></dialog>`;
+  <main><small id="hint"></small><small id="backgroundStatus" role="status" aria-live="polite">Asisten bekerja di latar belakang ketika penghubung terhubung.</small><small id="siksStatus" role="status" aria-live="polite"></small>
+  <details id="manual" open><summary>Pencarian manual / cadangan</summary><div id="siksCall"><button id="callSiks" class="primary" type="button" disabled>Panggil dari SIKS-NG</button><small>Jika penghubung tidak aktif, salin NIK pengurus lalu klik tombol ini atau tempel NIK lengkap.</small><small id="bridgeStatus" role="status">Pencarian manual tersedia.</small></div>
+  <input id="q" aria-label="Cari keluarga" placeholder="Nama, NIK pengurus, atau kelompok" autocomplete="off"><div id="list"></div></details>
+  <div class="bar"><select id="period" aria-label="Periode"></select><button id="reload">Muat ulang</button></div>
+  <div id="info" role="status"></div><div id="cards"></div>
+  <small>Foto dan catatan asli. Periksa anggota serta bulan sebelum menyimpan di SIKS-NG. Asisten tidak menekan Simpan otomatis.</small></main></dialog>`;
   const $=id=>root.getElementById(id), dlg=root.querySelector('dialog');
   const add=(parent,tag,value='',cls='')=>{
     const el=document.createElement(tag);el.textContent=value;el.className=cls;parent.append(el);return el;
@@ -52,6 +55,34 @@ export function mountEvidence(owner, call, today, demo=false) {
     add($('period'),'option',months[m]+' – '+months[m+2]+' '+y).value=y+'-'+m;
   $('hint').textContent=demo?'SIMULASI • Data fiktif. Pilih keluarga untuk mencoba.':'Lansia dan Anak Usia Dini • Pilih arsip keluarga.';
   let rows=[],selected=null,rev=0,seq=0,clipSeq=0,ready=false,exactNik="";
+  let mirrored=null,mirrorMessage='',mirrorBusy=false;
+  function mirrorEvent(event){
+    if(event.type==='lookup-start'||event.type==='lookup-failed'||event.type==='lookup-clear'){
+      mirrored=null;mirrorBusy=event.type==='lookup-start';mirrorMessage=event.message||(mirrorBusy?'Mencocokkan NIK dari SIKS-NG…':'Pilihan SIKS-NG dikosongkan.');
+      $('launch').textContent='Asisten Eviden · '+mirrorMessage;
+      if(dlg.open){seq++;clipSeq++;clear();exactNik='';$('q').value='';$('list').replaceChildren();$('siksStatus').textContent=mirrorMessage;$('manual').open=false;$('q').disabled=false;$('callSiks').disabled=!ready;}
+      return;
+    }
+    if(event.type==='lookup-match'){
+      mirrored=event.row;mirrorBusy=false;mirrorMessage='KPM cocok: '+event.row.name+' · '+event.row.groupName;
+      $('launch').textContent='Asisten Eviden · '+mirrorMessage;
+      if(dlg.open){
+        seq++;clipSeq++;rows=event.directory;ready=true;exactNik=String(event.row.nik??'').trim();$('q').value='';$('q').disabled=false;$('callSiks').disabled=false;
+        $('manual').open=false;$('siksStatus').textContent=mirrorMessage+' — menampilkan laporan.';dlg.scrollTop=0;show(event.row);bridgeOpen();
+      }
+      return;
+    }
+    if(event.type==='prepare-month'&&mirrored?.kpmId===event.kpmId&&dlg.open&&selected?.kpmId===event.kpmId){
+      const [year,month]=event.period.split('-').map(Number),start=Math.floor((month-1)/3)*3,value=year+'-'+start;
+      if($('period').value!==value){
+        if(!Array.from($('period').children).some(o=>o.value===value))add($('period'),'option',months[start]+' – '+months[start+2]+' '+year).value=value;
+        $('period').value=value;
+      }
+      $('siksStatus').textContent=mirrorMessage+' · Formulir '+months[month-1]+' '+year+' · '+event.personName;
+      show(selected,event);
+    }
+  }
+  const stopFormProvider=demo?()=>{}:mountFormProvider(call,message=>{$('backgroundStatus').textContent=message;},mirrorEvent);
   // Extension bridge: no storage, no background clipboard access; only a ready dialog.
   const channel='PKH-SIKS-BRIDGE-1';
   let bridgeToken=null,bridgeLast=0;
@@ -81,6 +112,7 @@ export function mountEvidence(owner, call, today, demo=false) {
       return;
     }
     if(m.type!=='extension-nik'||typeof m.nik!=='string'||!/^[0-9]{16}$/.test(m.nik)||!Number.isSafeInteger(m.order)||m.order<=bridgeLast||Math.abs(Date.now()-Math.floor(m.order/1000))>15000)return;
+    if(mirrored||mirrorBusy)return;
     bridgeLast=m.order;clipSeq++;
     matchNik(m.nik);
   }
@@ -99,7 +131,7 @@ export function mountEvidence(owner, call, today, demo=false) {
       const b=add($('list'),'button',r.name+' · '+r.groupName+' · NIK …'+String(r.nik||'').slice(-4));
       b.setAttribute('aria-pressed',String(selected===r));
       b.disabled=Boolean(exactNik&&matches.length!==1);
-      b.onclick=()=>{if(!b.disabled)show(r);};
+      b.onclick=()=>{if(!b.disabled){mirrored=null;mirrorBusy=false;mirrorMessage='';show(r);}};
     }
     if(matches.length>60)add($('list'),'small','Persempit pencarian untuk melihat keluarga lainnya.');
     if(!matches.length&&!exactNik)add($('list'),'small','Tidak ditemukan. Coba nama atau NIK pengurus keluarga.');
@@ -145,17 +177,24 @@ export function mountEvidence(owner, call, today, demo=false) {
       $('q').focus?.();
     }
   }
-  function card(section,r,p){
+  function card(section,r,p,state,focus=false){
     const a=add(section,'article');
     add(a,'strong',r.component+(r.personName?' · '+r.personName:''));
+    if(focus)a.className='focus';
+    if(state==='active')add(a,'small','Eviden aktif · anggota tercatat','active');
+    else if(state==='review')add(a,'small','Perlu konfirmasi · belum dipilih otomatis','warn');
+    else if(state==='blocked')add(a,'small','Tidak boleh digunakan otomatis','warn');
+    else if(state==='incomplete')add(a,'small','Eviden belum lengkap','warn');
+    else if(state==='archive')add(a,'small','Arsip lama · bukan eviden aktif');
     if(!r.personName)add(a,'small','Nama anggota belum tercatat pada laporan ini. Identitas Suami/Istri atau urutan Balita belum dapat dipastikan.','warn');
     add(a,'small',[r.status,r.result].filter(Boolean).join(' · '));
     let note=String(r.notes||'').trim();
-    if(note)add(a,'p',note);
+    if(note)add(a,'p',note);else add(a,'small','Catatan asli belum tersedia.');
     const type=/^data:image\/(png|jpeg|webp);base64,/i.exec(r.src||'');
     if(!type){add(a,'p',r.hasPhoto?'Foto gagal dimuat. Coba muat ulang.':'Laporan tanpa foto.','warn');return;}
     const img=add(a,'img');img.alt='Foto '+r.component+(r.personName?' '+r.personName:'')+' '+p;
-    const actions=add(a,'div');
+    if(state==='archive'||state==='blocked'){img.onerror=()=>{img.remove();};img.onload=()=>{};img.src=r.src;return;}
+    const actions=add(a,'details');add(actions,'summary','Unduh / salin manual');
     img.onerror=()=>{actions.textContent='Foto tidak terbaca.';img.remove();};
     img.onload=()=>{
       const confirm=add(actions,'div');
@@ -190,18 +229,24 @@ export function mountEvidence(owner, call, today, demo=false) {
     };
     img.src=r.src;
   }
-  function show(r){
+  function show(r,prepared=null){
     clear();selected=r;list();const id=rev;
     const [y,start]=$('period').value.split('-').map(Number);
     $('info').textContent=r.name+' · '+r.groupName+' · '+y;
     for(let i=start;i<start+3;i++){
       const p=y+'-'+String(i+1).padStart(2,'0'),section=add($('cards'),'section');
       add(section,'b',months[i]+' '+y);const wait=add(section,'small','Memuat laporan…');
-      Promise.resolve().then(()=>id===rev?call('evidenceMonth',r.kpmId,p):[]).then(data=>{
+      Promise.resolve().then(()=>id===rev?(prepared?.period===p?prepared.rows:call('evidenceMonth',r.kpmId,p)):[]).then(data=>{
         if(id!==rev)return;
         if(data.some(v=>v.period!==p||v.kpmId!==r.kpmId))throw Error();
         if(!data.length){wait.textContent='Belum ada laporan Lansia atau Balita untuk bulan ini.';return;}
-        data.forEach(v=>card(section,v,p));wait.remove();
+        const policy=evidencePolicy(data);
+        const activeCount=policy.candidates.filter(v=>policy.state.get(v)==='active').length;
+        const reviewCount=policy.candidates.filter(v=>policy.state.get(v)==='review').length;
+        wait.textContent=activeCount+' aktif'+(reviewCount?' · '+reviewCount+' perlu konfirmasi':'')+(policy.archive.length?' · '+policy.archive.length+' arsip':'');
+        if(prepared?.period===p)section.className='focus';
+        for(const v of policy.candidates)card(section,v,p,policy.state.get(v),prepared?.period===p&&evidenceKind(v.component)===prepared.componentType&&normEvidence(v.personName)===normEvidence(prepared.personName));
+        if(policy.archive.length){const details=add(section,'details');add(details,'summary','Arsip lama ('+policy.archive.length+')');for(const v of policy.archive)card(details,v,p,'archive');}
       }).catch(()=>{if(id===rev){section.replaceChildren();add(section,'b',months[i]);add(section,'p','Gagal memuat. Klik Muat ulang.','warn');}});
     }
   }
@@ -212,18 +257,24 @@ export function mountEvidence(owner, call, today, demo=false) {
       const data=await call('getKpmDirectory',{});
       if(seq!==id)return;
       rows=data;ready=true;$('info').textContent='';
-      if(exactNik)matchNik(exactNik);
+      if(mirrored){
+        const nik=String(mirrored.nik??'').trim(),matches=rows.filter(r=>String(r.nik??'').trim()===nik);
+        if(matches.length===1&&matches[0].kpmId===mirrored.kpmId){mirrored=matches[0];$('manual').open=false;matchNik(nik);$('siksStatus').textContent=mirrorMessage;}
+        else {mirrored=null;exactNik='';mirrorMessage='Identitas KPM berubah atau ganda. Salin ulang NIK pengurus.';$('siksStatus').textContent=mirrorMessage;$('launch').textContent='Asisten Eviden · '+mirrorMessage;}
+      } else if(exactNik)matchNik(exactNik);
+      else if(mirrorBusy||mirrorMessage){$('siksStatus').textContent=mirrorMessage;list();}
       else{list();const r=rows.find(x=>x.kpmId===old);if(r)show(r);}
       bridgeOpen();
     }catch{if(id===seq)$('info').textContent='Daftar gagal dimuat. Coba Muat ulang.';}
     finally{if(id===seq){$('q').disabled=false;$('callSiks').disabled=!ready;}}
   }
-  $('callSiks').onclick=callSiks;
-  $('q').oninput=()=>{clipSeq++;exactNik='';$('siksStatus').textContent='';const value=$('q').value.trim();if(/^[0-9]{16}$/.test(value))matchNik(value);else{clear();list();}};
+  $('callSiks').onclick=()=>{mirrored=null;mirrorBusy=false;mirrorMessage='';return callSiks();};
+  $('q').oninput=()=>{mirrored=null;mirrorBusy=false;mirrorMessage='';clipSeq++;exactNik='';$('siksStatus').textContent='';const value=$('q').value.trim();if(/^[0-9]{16}$/.test(value))matchNik(value);else{clear();list();}};
   $('period').onchange=()=>{if(selected)show(selected);};
   $('reload').onclick=load;
-  $('launch').onclick=()=>{dlg.showModal();load();};
+  $('launch').onclick=()=>{dlg.showModal();$('manual').open=!mirrored;load();};
   $('close').onclick=()=>dlg.close();dlg.onclose=reset;
   return ()=>{stopFormProvider();window.removeEventListener('message',bridgeMessage);reset();dlg.close();host.remove();};
 }
+
 
