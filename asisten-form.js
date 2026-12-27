@@ -30,20 +30,42 @@ export function createFormLookup(call,{uuid=()=>crypto.randomUUID(),clock=()=>Da
    const candidates=rows.filter(r=>kind(r.component)===type);
    const exact=candidates.filter(r=>norm(r.personName)===norm(person));
    const unknown=candidates.filter(r=>!norm(r.personName));
-   let record,match;
-   if(exact.length===1){record=exact[0];match='exact';}
-   else if(exact.length===0&&candidates.length===1&&unknown.length===1){record=unknown[0];match='confirm';}
-   else return fail('ambiguous',exact.length>1||unknown.length?'Identitas atau jumlah laporan belum pasti. Pilih eviden secara manual.':'Tidak ada eviden anggota dan bulan yang cocok.');
-   if(norm(record.result)!=='memenuhi'||/koreksi|ditolak|tidak sah/i.test(String(record.status||'')))return fail('result','Laporan PKH-KU tidak tercatat memenuhi atau masih dikoreksi.');
-   const note=typeof record.notes==='string'?record.notes.trim():'';
-   const source=typeof record.src==='string'&&record.src.length<=12000000&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(record.src)?record.src:'';
-   if(!note&&!source)return fail('empty','Laporan tidak memiliki catatan atau foto yang bisa digunakan.');
-   return {ok:true,match,kpmName:a.name,personName:match==='exact'?safeText(record.personName,120):'',requestedPerson:person,period,component:safeText(record.component,80),note:note.length<=250?note:'',noteTooLong:note.length>250,photo:source};
+   const base={ok:true,kpmName:a.name,requestedPerson:person,period};
+   function material(record){
+     if(norm(record.result)!=='memenuhi'||/koreksi|ditolak|tidak sah/i.test(String(record.status||'')))return null;
+     const note=typeof record.notes==='string'?record.notes.trim():'';
+     const photo=typeof record.src==='string'&&record.src.length<=12000000&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(record.src)?record.src:'';
+     if(!note&&!photo)return null;
+     return {personName:safeText(record.personName,120),component:safeText(record.component,80),note:note.length<=250?note:'',noteTooLong:note.length>250,photo};
+   }
+   // A unique exact name retains the previous automatic behavior.
+   // Older archives without member names require explicit human selection;
+   // different named members are never presented as possible matches.
+   let selected,match;
+   if(exact.length===1){selected=exact[0];match='exact';}
+   else if(exact.length===0&&candidates.length===1&&unknown.length===1){selected=unknown[0];match='confirm';}
+   if(selected){
+     if(norm(selected.result)!=='memenuhi'||/koreksi|ditolak|tidak sah/i.test(String(selected.status||'')))return fail('result','Laporan PKH-KU tidak tercatat memenuhi atau masih dikoreksi.');
+     const evidence=material(selected);
+     if(!evidence)return fail('empty','Laporan ditemukan, tetapi catatan/foto belum dapat digunakan.');
+     return {...base,match,...evidence};
+   }
+   // Choice list is version-gated so the old extension still fails safe.
+   if(request.allowChoices===true){
+     const possible=exact.length>1?exact:unknown;
+     if(!possible.length)return fail('not-found','Tidak ada eviden anggota dan bulan yang cocok.');
+     if(possible.length>6)return fail('ambiguous','Terlalu banyak laporan untuk dipilih. Periksa arsip PKH-KU.');
+     const choices=possible.map(material).filter(Boolean);
+     if(!choices.length)return fail('empty','Laporan ditemukan, tetapi tidak ada eviden yang dapat digunakan.');
+     if(choices.reduce((n,c)=>n+c.photo.length,0)>24000000)return fail('too-large','Bukti terlalu besar untuk pilihan otomatis. Periksa arsip PKH-KU.');
+     return {...base,match:'choose',choices,totalCandidates:possible.length};
+   }
+   return fail('ambiguous',exact.length>1||unknown.length?'Identitas atau jumlah laporan belum pasti. Pilih eviden secara manual.':'Tidak ada eviden anggota dan bulan yang cocok.');
  }
  return {lookup,prepare,clear(){revision++;active=null;},dispose(){disposed=true;revision++;active=null;}};
 }
 
-export function mountFormProvider(call){
+export function mountFormProvider(call,onStatus=()=>{}){
  const token=globalThis.crypto?.randomUUID?.();
  if(!token)return ()=>{};
  const lookup=createFormLookup(call);
@@ -61,9 +83,13 @@ export function mountFormProvider(call){
      else if(m.action==='clear'){lookup.clear();result={ok:true};}
      else result={ok:false,code:'invalid',message:'Tindakan tidak dikenal.'};
    }catch{result={ok:false,code:'load',message:'Data PKH-KU belum dapat dimuat. Periksa koneksi atau sesi.'};}
-   if(!disposed)post('form-response',{id:m.id,result});
+   if(!disposed){
+     post('form-response',{id:m.id,result});
+     try{if(m.action==='lookup')onStatus(result.ok?'KPM terhubung: '+result.name+' · Asisten latar belakang SIKS-NG aktif.':result.message||'NIK belum ditemukan.');else if(m.action==='prepare')onStatus(result.ok?'Eviden '+result.period+' telah disiapkan untuk formulir SIKS-NG.':result.message||'Eviden belum tersedia.');}catch{}
+   }
  };
  window.addEventListener('message',listener);
  post('provider-online');
  return ()=>{disposed=true;lookup.dispose();window.removeEventListener('message',listener);post('provider-offline');};
 }
+
