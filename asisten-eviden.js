@@ -12,7 +12,7 @@ export function mountEvidence(owner, call, today, demo=false) {
   host.id=EVIDENCE_HOST_ID;
   anchor.before(host);
   const root=host.attachShadow({mode:'closed'});
-  const stopFormProvider=demo?()=>{}:mountFormProvider(call);
+  const stopFormProvider=demo?()=>{}:mountFormProvider(call,message=>{const el=root.getElementById('backgroundStatus');if(el)el.textContent=message;});
   root.innerHTML=`
   <style>
   :host{display:block;margin-top:14px;font:15px/1.45 system-ui;color:#173e36}
@@ -36,7 +36,7 @@ export function mountEvidence(owner, call, today, demo=false) {
   </style>
   <button id="launch">Asisten Eviden <span> Buka →</span></button>
   <dialog aria-label="Asisten Eviden"><header><b>Asisten Eviden · Pendamping</b><button id="close">Tutup</button></header>
-  <main><small id="hint"></small><div id="siksCall"><button id="callSiks" class="primary" type="button" disabled>Panggil dari SIKS-NG</button><small>Salin NIK pengurus dari SIKS-NG, lalu klik tombol ini. Jika izin papan klip ditolak, tempel NIK lengkap ke kolom pencarian.</small><small id="bridgeStatus" role="status">Mode dua klik tersedia.</small><small id="siksStatus" role="status" aria-live="polite"></small></div><div class="bar">
+  <main><small id="hint"></small><div id="siksCall"><button id="callSiks" class="primary" type="button" disabled>Panggil dari SIKS-NG</button><small>Salin NIK pengurus dari SIKS-NG, lalu klik tombol ini. Jika izin papan klip ditolak, tempel NIK lengkap ke kolom pencarian.</small><small id="backgroundStatus" role="status" aria-live="polite">Asisten formulir bekerja di latar belakang ketika penghubung V2 terhubung.</small><small id="bridgeStatus" role="status">Pencarian manual tersedia.</small><small id="siksStatus" role="status" aria-live="polite"></small></div><div class="bar">
   <input id="q" aria-label="Cari keluarga" placeholder="Nama, NIK pengurus, atau kelompok" autocomplete="off">
   <select id="period" aria-label="Periode"></select><button id="reload">Muat ulang</button></div>
   <div id="list"></div><div id="info" role="status"></div><div id="cards"></div>
@@ -61,7 +61,7 @@ export function mountEvidence(owner, call, today, demo=false) {
   function bridgeClose(){
     if(bridgeToken)bridgePost('pkh-closed',{token:bridgeToken});
     bridgeToken=null;bridgeLast=0;
-    $('bridgeStatus').textContent='Mode dua klik tersedia.';
+    $('bridgeStatus').textContent='Pencarian manual tersedia.';
   }
   function bridgeOpen(){
     if(!ready||!dlg.open)return;
@@ -69,7 +69,7 @@ export function mountEvidence(owner, call, today, demo=false) {
     bridgeToken=globalThis.crypto?.randomUUID?.()||null;
     if(bridgeToken){
       bridgePost('pkh-ready',{token:bridgeToken});
-      $('bridgeStatus').textContent='Mode dua klik tersedia; penghubung satu klik belum terdeteksi.';
+      $('bridgeStatus').textContent='Pencarian manual tersedia; status penghubung formulir dilihat di SIKS-NG.';
     }
   }
   function bridgeMessage(event){
@@ -226,3 +226,4 @@ export function mountEvidence(owner, call, today, demo=false) {
   $('close').onclick=()=>dlg.close();dlg.onclose=reset;
   return ()=>{stopFormProvider();window.removeEventListener('message',bridgeMessage);reset();dlg.close();host.remove();};
 }
+
