@@ -15,7 +15,7 @@ rpc:async(fn,x)=>{
 const source=js.slice(js.indexOf('const now ='))
  .replaceAll('export function','function')
  .replace('import.meta.env.VITE_PREVIEW_READONLY === "1"','false');
-vm.runInNewContext('let drive;'+source+";ctx={members:[{kpmId:'k'}],groups:[{groupId:'g'}]};",ui);
+vm.runInNewContext('let drive;'+source+";ctx={members:[{kpmId:'k',groupId:'g'}],groups:[{groupId:'g'}]};",ui);
 ui.callServer=ui.window.pkh;
 vm.runInNewContext(html.slice(html.indexOf('const pairRoles='),html.indexOf('async function migrateGroupFoldersUi')),ui);
 async function load(){
