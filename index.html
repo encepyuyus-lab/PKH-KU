@@ -902,7 +902,7 @@ body.role-pendamping-nav #mainBottomNav button[data-role="KETUA"]{display:none!i
 }
 </style></head>
 <body>
-<header><div class="inner"><img class="brand-mark" src="/pkh-ku.svg" alt="Logo PKH-KU"><div class="brand-copy"><div class="brand-kicker"><small>APLIKASI</small></div><h1>PKH-KU</h1><p>Sistem Informasi Pengelolaan Data dan Layanan PKH</p></div><div class="brand-actions"><button type="button" class="about-app-btn about-app-icon-only" onclick="openPkhKuAbout()" aria-label="Informasi Aplikasi PKH-KU" title="Informasi Aplikasi"><span class="about-app-icon" aria-hidden="true">📢</span></button><span class="brand-version-top">v118.21</span></div></div></header>
+<header><div class="inner"><img class="brand-mark" src="/pkh-ku.svg" alt="Logo PKH-KU"><div class="brand-copy"><div class="brand-kicker"><small>APLIKASI</small></div><h1>PKH-KU</h1><p>Sistem Informasi Pengelolaan Data dan Layanan PKH</p></div><div class="brand-actions"><button type="button" class="about-app-btn about-app-icon-only" onclick="openPkhKuAbout()" aria-label="Informasi Aplikasi PKH-KU" title="Informasi Aplikasi"><span class="about-app-icon" aria-hidden="true">📢</span></button><span class="brand-version-top">v118.22</span></div></div></header>
 <div id="pkhKuAboutModal" class="pkhku-about-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pkhKuAboutTitle" onclick="if(event.target===this)closePkhKuAbout()">
  <div class="pkhku-about-card">
   <div class="pkhku-about-head">
@@ -971,7 +971,18 @@ body.role-pendamping-nav #mainBottomNav button[data-role="KETUA"]{display:none!i
 </div>
 <div class="panel stats-panel">
  <div class="cards" id="stats"></div>
- <div id="commitmentStats" class="commitment-stats hidden"></div>
+  <section id="dashboardCommitProgress" class="hidden" style="margin-top:14px;padding-top:13px;border-top:1px solid #eee5c8">
+   <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+    <h3 style="margin:0;font-size:15px;color:#174b35">Ketercapaian Komitmen</h3>
+    <div class="field" style="width:155px;gap:4px">
+     <label for="dashboardCommitPeriod">Periode komitmen</label>
+     <input id="dashboardCommitPeriod" type="month" style="min-height:36px;padding:7px 9px;font-size:13px" onchange="updateCommitmentStats(this.value)">
+    </div>
+   </div>
+   <div id="commitmentStats" class="commitment-stats" style="margin-top:0;padding-top:0;border-top:0" aria-live="polite">
+    <div class="commitment-progress">Memuat ringkasan komitmen...</div>
+   </div>
+  </section>
  <section id="dashboardReconProgress" style="margin-top:14px;padding-top:13px;border-top:1px solid #eee5c8">
   <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
    <h3 style="margin:0;font-size:15px;color:#174b35">Ketercapaian Rekonsiliasi Pencairan</h3>
@@ -1479,10 +1490,12 @@ async function boot(){
  // Jangan tampilkan formulir KPM saat dashboard pertama kali dibuka.
  $('page-kpm').classList.add('hidden');$('page-commit').classList.add('hidden');$('page-groups').classList.add('hidden');$('page-reconciliation').classList.add('hidden');
  $('ketuaP2SchedulePanel').classList.toggle('hidden',!(ketua||pendamping));
+ $('dashboardCommitProgress').classList.toggle('hidden',!(ketua||pendamping));
  $('dashboardReconProgress').classList.toggle('hidden',!(ketua||pendamping));
  $('filterGroupWrap').classList.toggle('hidden',!pendamping);
  $('legacyCommitStatusTools').classList.toggle('hidden',!pendamping);
  $('filterReconPeriod').value=new Date().toISOString().slice(0,7);
+ $('dashboardCommitPeriod').value='';
  $('dashboardReconPeriod').value=new Date().toISOString().slice(0,7);
  $('ketuaP2Period').value=p2MonthNow();$('ketuaP2Period').onchange=loadKetuaP2Schedules;
  renderComponents();
@@ -1512,9 +1525,11 @@ async function boot(){
  const jobs=[];
  if(ketua)jobs.push(loadKetuaProfileUi());
  if(pendamping)jobs.push(loadPendProfileUi());
- jobs.push((async()=>{const d=await callServer('getDashboard',token);renderBaseStats(d);$('commitmentStats').classList.remove('hidden');})());
+ jobs.push((async()=>{const d=await callServer('getDashboard',token);renderBaseStats(d);})());
+ const periodRequest=callServer('getCommitmentPeriods',token);
+ if(ketua||pendamping)jobs.push(initDashboardCommitment(periodRequest));
  jobs.push((async()=>{
-   const requests=[callServer('getCommitmentPeriods',token)];
+   const requests=[periodRequest];
    if(pendamping)requests.push(callServer('listGroups',token));
    const data=await Promise.all(requests);
    const periodData=data[0];$('filterPeriod').innerHTML=periodData.periods.map(p=>`<option value="${esc(p.value)}">${esc(p.label)}</option>`).join('');$('filterPeriod').value=periodData.currentPeriod;
@@ -1722,7 +1737,7 @@ async function confirmKpmTransferUi(){
   status('transferKpmStatus',r.message,'ok');
   $('transferKpmSearch').value='';$('transferKpmSelect').innerHTML='<option value="">Cari KPM berikutnya</option>';$('transferKpmReason').value='';
   resetKpmTransferPreview();
-  await loadKpmDirectory();
+  await Promise.all([loadKpmDirectory(true),refreshStats()]);
  }catch(e){$('transferKpmConfirmBtn').disabled=false;status('transferKpmStatus',e.message,'err');}
 }
 async function initKpmTransferUi(){
@@ -2174,8 +2189,6 @@ let kpmDirectoryPhotoObserver=null;
 let kpmDirectoryPhotoPending=new Map();
 let kpmDirectoryPhotoTimer=null;
 let kpmDirectoryPhotoMemory={};
-let kpmStatsCacheKey='';
-let kpmStatsLoadedAt=0;
 
 function currentKpmDirectoryFilters_(){
  const selectedAid=Array.from(document.querySelectorAll('.aid-filter:checked')).map(el=>el.value);
@@ -2190,7 +2203,6 @@ function currentKpmDirectoryFilters_(){
  };
 }
 function kpmDirectoryKey_(f){return JSON.stringify(f);}
-function kpmStatsKey_(f){return JSON.stringify({groupId:f.groupId||'',assistance:f.assistance||[],period:f.period||''});}
 
 function renderKpmDirectoryPage_(){
  const host=$('kpmDirectory');if(!host)return;
@@ -2323,7 +2335,7 @@ async function sendPendampingCorrection(type,reportId){
   if(button)button.textContent=original;
  }finally{if(button)button.disabled=false;}
 }
-async function normalizeLegacyCommitStatusesUi(){if(!confirm('Seragamkan seluruh status lama laporan menjadi SUDAH KOMITMEN? Data laporan, pesan, dan foto tidak dihapus.'))return;try{const r=await callServer('migrateLegacyCommitmentStatuses',token);alert(r.message||'Status selesai dirapikan.');await loadKpmDirectory(true);}catch(e){alert(e.message||String(e));}}
+async function normalizeLegacyCommitStatusesUi(){if(!confirm('Seragamkan seluruh status lama laporan menjadi SUDAH KOMITMEN? Data laporan, pesan, dan foto tidak dihapus.'))return;try{const r=await callServer('migrateLegacyCommitmentStatuses',token);alert(r.message||'Status selesai dirapikan.');await Promise.all([loadKpmDirectory(true),refreshStats()]);}catch(e){alert(e.message||String(e));}}
 async function loadKpmDirectory(force=false){
  const host=$('kpmDirectory');if(!host)return;
  const filters=currentKpmDirectoryFilters_();
@@ -2334,14 +2346,9 @@ async function loadKpmDirectory(force=false){
  kpmDirectoryLoading=true;
  if(!kpmDirectoryRows.length)host.innerHTML='<p class="muted">Memuat daftar KPM...</p>';
  try{
-  const statsKey=kpmStatsKey_(filters);
-  const jobs=[callServer('getKpmDirectory',token,filters)];
-  const statsFresh=kpmStatsCacheKey===statsKey&&(Date.now()-kpmStatsLoadedAt)<30000;
-  if(!statsFresh)jobs.push(updateCommitmentStats(filters));
-  const result=await Promise.all(jobs);
-  kpmDirectoryRows=Array.isArray(result[0])?result[0]:[];
+  const result=await callServer('getKpmDirectory',token,filters);
+  kpmDirectoryRows=Array.isArray(result)?result:[];
   kpmDirectoryCacheKey=keyValue;kpmDirectoryLoadedAt=Date.now();kpmDirectoryPage=1;
-  if(!statsFresh){kpmStatsCacheKey=statsKey;kpmStatsLoadedAt=Date.now();}
   renderKpmDirectoryPage_();
  }catch(e){
   host.textContent='Gagal memuat daftar KPM: '+(e.message||String(e));
@@ -2349,7 +2356,7 @@ async function loadKpmDirectory(force=false){
 }
 function invalidateKpmDirectoryCache_(){
  kpmDirectoryPhotoMemory={};
- kpmDirectoryCacheKey='';kpmDirectoryLoadedAt=0;kpmStatsCacheKey='';kpmStatsLoadedAt=0;
+ kpmDirectoryCacheKey='';kpmDirectoryLoadedAt=0;
 }
 function queueKpmDirectoryPhoto_(kpmId,img){
  if(!img)return;
@@ -2420,21 +2427,40 @@ async function flushKpmDirectoryPhotos_(){
 function renderBaseStats(d){
  $('stats').innerHTML=`<div class="stat"><b>${d.kpm}</b><span>Jumlah KPM</span></div><div class="stat"><b>${d.pkh}</b><span>PKH</span></div><div class="stat"><b>${d.bpnt}</b><span>BPNT</span></div><div class="stat"><b>${d.pkhBpnt}</b><span>PKH + BPNT</span></div>`;
 }
-async function updateCommitmentStats(filters){
- const box=$('commitmentStats');if(!box||!profile||!['PENDAMPING','KETUA'].includes(profile.role))return;
- // Pertahankan angka sebelumnya saat filter berubah; pada login pertama tampilkan
- // indikator ringan agar area ringkasan tidak tampak kosong.
- if(!box.dataset.loaded)box.innerHTML='<div class="commitment-progress muted">Memuat ringkasan komitmen...</div>';
- const allFilters={groupId:filters.groupId||'',assistance:filters.assistance||[],commitment:'',period:filters.period||''};
- const rows=await callServer('getKpmDirectory',token,allFilters);
- const total=Array.isArray(rows)?rows.length:0;
- const done=Array.isArray(rows)?rows.filter(k=>k.commitment==='SUDAH').length:0;
- const notDone=Math.max(0,total-done);
- const pct=total?Math.round(done/total*1000)/10:0;
- box.dataset.loaded='1';
- box.innerHTML=`<div class="commitment-stat"><b>${done}</b><span>Sudah Komitmen</span></div>
- <div class="commitment-stat"><b>${notDone}</b><span>Belum Komitmen</span></div>
- <div class="commitment-progress"><div class="commitment-progress-head"><span>Persentase Komitmen</span><strong>${pct.toLocaleString('id-ID',{maximumFractionDigits:1})}%</strong></div><div class="commitment-track"><div class="commitment-fill" style="width:${pct}%"></div></div><span style="display:block;font-size:11px;color:#718078;margin-top:7px">${done} dari ${total} KPM pada periode terpilih</span></div>`;
+let dashboardCommitRequest=0;
+async function initDashboardCommitment(periodRequest){
+ const input=$('dashboardCommitPeriod'),sessionToken=token,sessionProfile=profile;
+ if(!input||!sessionProfile||!['PENDAMPING','KETUA'].includes(sessionProfile.role))return;
+ let preferred='';
+ try{preferred=(await periodRequest)?.currentPeriod||'';}catch(e){/* Gunakan bulan berjalan bila periode gagal dimuat. */}
+ if(token!==sessionToken||profile!==sessionProfile||input.value)return;
+ input.value=preferred||new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit'}).format(new Date());
+ await updateCommitmentStats(input.value);
+}
+async function updateCommitmentStats(period){
+ const box=$('commitmentStats'),input=$('dashboardCommitPeriod');
+ if(!box||!input||!profile||!['PENDAMPING','KETUA'].includes(profile.role))return;
+ const selectedPeriod=period??input.value;
+ const request=++dashboardCommitRequest,sessionToken=token,sessionProfile=profile;
+ if(typeof selectedPeriod!=='string'||!/^\d{4}-(0[1-9]|1[0-2])$/.test(selectedPeriod)){
+  box.innerHTML='<div class="commitment-progress muted">Pilih bulan dan tahun komitmen.</div>';return;
+ }
+ if(input.value!==selectedPeriod)input.value=selectedPeriod;
+ const label=new Date(selectedPeriod+'-01T12:00:00').toLocaleDateString('id-ID',{month:'long',year:'numeric'});
+ const current=()=>request===dashboardCommitRequest&&input.value===selectedPeriod&&token===sessionToken&&profile===sessionProfile;
+ box.innerHTML='<div class="commitment-progress muted">Memuat komitmen '+esc(label)+'...</div>';
+ try{
+  const rows=await callServer('getKpmDirectory',sessionToken,{groupId:'',assistance:[],commitment:'',period:selectedPeriod});
+  if(!current())return;
+  if(!Array.isArray(rows))throw new Error('Data ringkasan tidak valid.');
+  const total=rows.length,done=rows.filter(k=>k.commitment==='SUDAH').length;
+  const notDone=total-done,pct=total?Math.round(done/total*1000)/10:0;
+  box.innerHTML=`<div class="commitment-stat"><b>${done.toLocaleString('id-ID')}</b><span>Sudah Komitmen</span></div>
+  <div class="commitment-stat"><b>${notDone.toLocaleString('id-ID')}</b><span>Belum Komitmen</span></div>
+  <div class="commitment-progress"><div class="commitment-progress-head"><span>Persentase Komitmen</span><strong>${pct.toLocaleString('id-ID',{maximumFractionDigits:1})}%</strong></div><div class="commitment-track"><div class="commitment-fill" style="width:${pct}%"></div></div><span style="display:block;font-size:11px;color:#718078;margin-top:7px">${done.toLocaleString('id-ID')} dari ${total.toLocaleString('id-ID')} KPM pada periode ${esc(label)}</span></div>`;
+ }catch(e){
+  if(current())box.innerHTML='<div class="commitment-progress" style="color:#a52a20">Gagal memuat komitmen '+esc(label)+': '+esc(e.message||String(e))+' <button type="button" class="btn secondary" onclick="updateCommitmentStats()">Coba lagi</button></div>';
+ }
 }
 async function updateReconciliationProgressStats(period){
  const box=$('dashboardReconProgressContent');
@@ -2460,7 +2486,7 @@ async function updateReconciliationProgressStats(period){
   box.innerHTML='<div class="commitment-progress" style="color:#a52a20">Gagal memuat ketercapaian rekonsiliasi: '+esc(e.message||String(e))+'</div>';
  }
 }
-async function refreshStats(){const d=await callServer('getDashboard',token);renderBaseStats(d);if(profile&&['PENDAMPING','KETUA'].includes(profile.role)){const filters={groupId:profile.role==='PENDAMPING'?$('filterGroup').value:'',assistance:Array.from(document.querySelectorAll('.aid-filter:checked')).map(el=>el.value),period:$('filterPeriod').value};await updateCommitmentStats(filters);await updateReconciliationProgressStats();}}
+async function refreshStats(){const d=await callServer('getDashboard',token);renderBaseStats(d);if(profile&&['PENDAMPING','KETUA'].includes(profile.role)){await Promise.all([updateCommitmentStats(),updateReconciliationProgressStats()]);}}
 
 
 let reconciliationSelectedKpm=null;
