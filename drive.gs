@@ -61,15 +61,49 @@ function sinkron() {
       const mime=item.isi.split(';')[0].slice(5);
       const name=item.jenis+'-'+item.id+'.'+mime.split('/')[1];
       const bytes=Utilities.base64Decode(item.isi.split(',')[1]);
-      const files=dir.getFilesByName(name);
-      const file=files.hasNext()?files.next():dir.createFile(Utilities.newBlob(bytes,mime,name));
-      const sha=Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,file.getBlob().getBytes()).map(x=>('0'+(x&255).toString(16)).slice(-2)).join('');
-      kirim({id:item.id,file:file.getId(),sha});
+      const result=simpanTerverifikasi_(dir,name,bytes,mime);
+      kirim({id:item.id,file:result.file.getId(),sha:result.sha});
+      // Only after ACK: preserve empty placeholders under an explicit quarantine name.
+      result.kosong.forEach(file=>{
+        try {
+          if(file.getSize()===0 && file.getName()===name)
+            file.setName(name+'.INVALID-EMPTY-'+file.getId());
+        } catch(ignore) {}
+      });
     }
   } catch(e) {
     try {kirim({gagal:true});} catch(ignore){}
     throw e;
   } finally {lock.releaseLock();}
+}
+function sha_(bytes) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,bytes).map(x=>('0'+(x&255).toString(16)).slice(-2)).join('');
+}
+function simpanTerverifikasi_(dir,name,bytes,mime) {
+  if(!bytes.length) throw Error('Payload foto kosong.');
+  const sha=sha_(bytes), kosong=[];
+  let beda=false;
+  const scan=(filename,utama)=>{
+    const files=dir.getFilesByName(filename);
+    while(files.hasNext()){
+      const f=files.next();
+      if(f.isTrashed()) continue;
+      if(f.getSize()===0) {if(utama) kosong.push(f); continue;}
+      if(f.getSize()===bytes.length && sha_(f.getBlob().getBytes())===sha) return f;
+      if(utama) beda=true;
+    }
+    return null;
+  };
+  let file=scan(name,true);
+  if(!file){
+    // Retain non-empty mismatches; retry under a deterministic recovery name.
+    const ext=name.lastIndexOf('.');
+    const recovery=beda?name.slice(0,ext)+'-recovery-'+sha+name.slice(ext):name;
+    file=(beda?scan(recovery,false):null)||dir.createFile(Utilities.newBlob(bytes,mime,recovery));
+  }
+  if(file.getSize()!==bytes.length || sha_(file.getBlob().getBytes())!==sha)
+    throw Error('Isi foto Drive belum sesuai; antrean dipertahankan.');
+  return {file,sha,kosong};
 }
 function sesi_(baru){
   const props=PropertiesService.getUserProperties();
