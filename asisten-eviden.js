@@ -34,7 +34,7 @@ export function mountEvidence(owner, call, today, demo=false) {
   </style>
   <button id="launch">Asisten Eviden <span> Buka →</span></button>
   <dialog aria-label="Asisten Eviden"><header><b>Asisten Eviden · Pendamping</b><button id="close">Tutup</button></header>
-  <main><small id="hint"></small><div id="siksCall"><button id="callSiks" class="primary" type="button" disabled>Panggil dari SIKS-NG</button><small>Salin NIK pengurus dari SIKS-NG, lalu klik tombol ini. Jika izin papan klip ditolak, tempel NIK lengkap ke kolom pencarian.</small><small id="siksStatus" role="status" aria-live="polite"></small></div><div class="bar">
+  <main><small id="hint"></small><div id="siksCall"><button id="callSiks" class="primary" type="button" disabled>Panggil dari SIKS-NG</button><small>Salin NIK pengurus dari SIKS-NG, lalu klik tombol ini. Jika izin papan klip ditolak, tempel NIK lengkap ke kolom pencarian.</small><small id="bridgeStatus" role="status">Mode dua klik tersedia.</small><small id="siksStatus" role="status" aria-live="polite"></small></div><div class="bar">
   <input id="q" aria-label="Cari keluarga" placeholder="Nama, NIK pengurus, atau kelompok" autocomplete="off">
   <select id="period" aria-label="Periode"></select><button id="reload">Muat ulang</button></div>
   <div id="list"></div><div id="info" role="status"></div><div id="cards"></div>
@@ -50,11 +50,44 @@ export function mountEvidence(owner, call, today, demo=false) {
     add($('period'),'option',months[m]+' – '+months[m+2]+' '+y).value=y+'-'+m;
   $('hint').textContent=demo?'SIMULASI • Data fiktif. Pilih keluarga untuk mencoba.':'Lansia dan Anak Usia Dini • Pilih arsip keluarga.';
   let rows=[],selected=null,rev=0,seq=0,clipSeq=0,ready=false,exactNik="";
+  // Extension bridge: no storage, no background clipboard access; only a ready dialog.
+  const channel='PKH-SIKS-BRIDGE-1';
+  let bridgeToken=null,bridgeLast=0;
+  function bridgePost(type,extra={}){
+    window.postMessage({channel,type,...extra},window.location.origin);
+  }
+  function bridgeClose(){
+    if(bridgeToken)bridgePost('pkh-closed',{token:bridgeToken});
+    bridgeToken=null;bridgeLast=0;
+    $('bridgeStatus').textContent='Mode dua klik tersedia.';
+  }
+  function bridgeOpen(){
+    if(!ready||!dlg.open)return;
+    bridgeClose();
+    bridgeToken=globalThis.crypto?.randomUUID?.()||null;
+    if(bridgeToken){
+      bridgePost('pkh-ready',{token:bridgeToken});
+      $('bridgeStatus').textContent='Mode dua klik tersedia; penghubung satu klik belum terdeteksi.';
+    }
+  }
+  function bridgeMessage(event){
+    if(event.source!==window||event.origin!==window.location.origin||!ready||!dlg.open||!bridgeToken)return;
+    const m=event.data;
+    if(m?.channel!==channel||m.token!==bridgeToken)return;
+    if(m.type==='extension-ready'){
+      $('bridgeStatus').textContent='Penghubung satu klik siap — klik salin NIK di SIKS-NG.';
+      return;
+    }
+    if(m.type!=='extension-nik'||typeof m.nik!=='string'||!/^[0-9]{16}$/.test(m.nik)||!Number.isSafeInteger(m.order)||m.order<=bridgeLast||Math.abs(Date.now()-Math.floor(m.order/1000))>15000)return;
+    bridgeLast=m.order;clipSeq++;
+    matchNik(m.nik);
+  }
+  window.addEventListener('message',bridgeMessage);
   function clear(){
     rev++;selected=null;$('cards').replaceChildren();$('info').textContent='';
   }
   function reset(){
-    seq++;clipSeq++;ready=false;exactNik='';clear();rows=[];$('list').replaceChildren();$('q').value='';$('siksStatus').textContent='';$('callSiks').disabled=true;
+    bridgeClose();seq++;clipSeq++;ready=false;exactNik='';clear();rows=[];$('list').replaceChildren();$('q').value='';$('siksStatus').textContent='';$('callSiks').disabled=true;
   }
   function list(){
     const q=$('q').value.trim().toLowerCase();
@@ -171,7 +204,7 @@ export function mountEvidence(owner, call, today, demo=false) {
     }
   }
   async function load(){
-    const old=selected?.kpmId,id=++seq;clipSeq++;ready=false;clear();rows=[];$('list').replaceChildren();
+    bridgeClose();const old=selected?.kpmId,id=++seq;clipSeq++;ready=false;clear();rows=[];$('list').replaceChildren();
     $('siksStatus').textContent='';$('info').textContent='Memuat daftar keluarga…';$('q').disabled=true;$('callSiks').disabled=true;
     try{
       const data=await call('getKpmDirectory',{});
@@ -179,6 +212,7 @@ export function mountEvidence(owner, call, today, demo=false) {
       rows=data;ready=true;$('info').textContent='';
       if(exactNik)matchNik(exactNik);
       else{list();const r=rows.find(x=>x.kpmId===old);if(r)show(r);}
+      bridgeOpen();
     }catch{if(id===seq)$('info').textContent='Daftar gagal dimuat. Coba Muat ulang.';}
     finally{if(id===seq){$('q').disabled=false;$('callSiks').disabled=!ready;}}
   }
@@ -188,5 +222,5 @@ export function mountEvidence(owner, call, today, demo=false) {
   $('reload').onclick=load;
   $('launch').onclick=()=>{dlg.showModal();load();};
   $('close').onclick=()=>dlg.close();dlg.onclose=reset;
-  return ()=>{reset();dlg.close();host.remove();};
+  return ()=>{window.removeEventListener('message',bridgeMessage);reset();dlg.close();host.remove();};
 }
