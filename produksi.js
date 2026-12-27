@@ -218,6 +218,7 @@ async function action(fn, token, d, arg, rp) {
       reports.set(r.id, { info, groupId, r });
       return {
         reportId: r.id,
+        reportVersion: r.versi,
         kpmId: r.kid,
         period: bulan,
         status: r.status,
@@ -495,7 +496,11 @@ async function action(fn, token, d, arg, rp) {
       if (ctx !== active) throw Error("Sesi berakhir");
       const photos = await mediaFor(rows.filter(r=>r.hasPhoto).map(r=>r.reportId));
       if (ctx !== active) throw Error("Sesi berakhir");
-      return rows.map(r=>({...r,src:photos[r.reportId]?.komitmen || ""}));
+      return rows.map(r=>{
+        const media=photos[r.reportId];
+        const src=media?.komitmen || "";
+        return {...r,src,sourceKind:media?.sumberK?"legacy":src?"current":"unknown"};
+      });
     }
     case "getCommitmentPhotos": {
       const rows = await mediaFor(d);
@@ -741,4 +746,5 @@ async function action(fn, token, d, arg, rp) {
       throw Error("Fungsi ini belum terhubung di versi uji.");
   }
 };
+
 
