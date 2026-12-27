@@ -28,3 +28,5 @@ COMMENT ON FUNCTION public.drive_sinkron(text,jsonb)
 IS 'PostgREST invoker wrapper; privileged implementation is isolated in pkh_private.';
 COMMENT ON FUNCTION pkh_private.drive_sinkron(text,jsonb)
 IS 'Authenticated Drive connector worker; validates server-managed device metadata and per-device secret.';
+
+NOTIFY pgrst, 'reload schema';
