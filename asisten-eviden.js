@@ -19,6 +19,7 @@ export function mountEvidence(owner, call, today, demo=false) {
   header{position:sticky;top:0;z-index:1;padding:14px 18px;background:#064f40;color:white;justify-content:space-between}
   main{padding:16px}button,input,select,a{font:inherit;border-radius:9px;padding:9px 12px;background:white;color:#075946;border:1px solid #c7dcd4;max-width:100%;min-width:0}
   a,button{font-weight:600;cursor:pointer;text-decoration:none}button:hover,a:hover{background:#e0f5e9}
+  button:disabled{cursor:not-allowed;opacity:.6}#siksCall{margin-bottom:8px}#siksStatus:empty{display:none}
   #launch,.primary{background:#006451;color:white}#launch{width:100%;display:flex;justify-content:space-between;padding:14px}
   input{flex:1 1 235px}#list{max-height:155px;overflow:auto;margin:10px 0}
   #list button{width:100%;text-align:left;margin:2px 0}#list [aria-pressed=true]{background:#cfefdf;border-color:#007456}
@@ -33,7 +34,7 @@ export function mountEvidence(owner, call, today, demo=false) {
   </style>
   <button id="launch">Asisten Eviden <span> Buka →</span></button>
   <dialog aria-label="Asisten Eviden"><header><b>Asisten Eviden · Pendamping</b><button id="close">Tutup</button></header>
-  <main><small id="hint"></small><div class="bar">
+  <main><small id="hint"></small><div id="siksCall"><button id="callSiks" class="primary" type="button" disabled>Panggil dari SIKS-NG</button><small>Salin NIK pengurus dari SIKS-NG, lalu klik tombol ini. Jika izin papan klip ditolak, tempel NIK lengkap ke kolom pencarian.</small><small id="siksStatus" role="status" aria-live="polite"></small></div><div class="bar">
   <input id="q" aria-label="Cari keluarga" placeholder="Nama, NIK pengurus, atau kelompok" autocomplete="off">
   <select id="period" aria-label="Periode"></select><button id="reload">Muat ulang</button></div>
   <div id="list"></div><div id="info" role="status"></div><div id="cards"></div>
@@ -48,24 +49,66 @@ export function mountEvidence(owner, call, today, demo=false) {
   for(let y=year;y>=year-4;y--)for(let m=y===year?quarter*3:9;m>=0;m-=3)
     add($('period'),'option',months[m]+' – '+months[m+2]+' '+y).value=y+'-'+m;
   $('hint').textContent=demo?'SIMULASI • Data fiktif. Pilih keluarga untuk mencoba.':'Lansia dan Anak Usia Dini • Pilih arsip keluarga.';
-  let rows=[],selected=null,rev=0,seq=0;
+  let rows=[],selected=null,rev=0,seq=0,clipSeq=0,ready=false,exactNik="";
   function clear(){
     rev++;selected=null;$('cards').replaceChildren();$('info').textContent='';
   }
   function reset(){
-    seq++;clear();rows=[];$('list').replaceChildren();$('q').value='';
+    seq++;clipSeq++;ready=false;exactNik='';clear();rows=[];$('list').replaceChildren();$('q').value='';$('siksStatus').textContent='';$('callSiks').disabled=true;
   }
   function list(){
     const q=$('q').value.trim().toLowerCase();
     $('list').replaceChildren();
-    const matches=rows.filter(r=>[r.name,r.groupName,r.nik].some(v=>String(v||'').toLowerCase().includes(q)));
+    const matches=exactNik?rows.filter(r=>String(r.nik??'').trim()===exactNik):rows.filter(r=>[r.name,r.groupName,r.nik].some(v=>String(v||'').toLowerCase().includes(q)));
     for(const r of matches.slice(0,60)){
       const b=add($('list'),'button',r.name+' · '+r.groupName+' · NIK …'+String(r.nik||'').slice(-4));
       b.setAttribute('aria-pressed',String(selected===r));
-      b.onclick=()=>show(r);
+      b.disabled=Boolean(exactNik&&matches.length!==1);
+      b.onclick=()=>{if(!b.disabled)show(r);};
     }
     if(matches.length>60)add($('list'),'small','Persempit pencarian untuk melihat keluarga lainnya.');
-    if(!matches.length)add($('list'),'small','Tidak ditemukan. Coba nama atau NIK pengurus keluarga.');
+    if(!matches.length&&!exactNik)add($('list'),'small','Tidak ditemukan. Coba nama atau NIK pengurus keluarga.');
+    return matches;
+  }
+  // The clipboard is read only on a deliberate click. The identifier stays in memory.
+  // Never auto-select by name, suffix, masked NIK or an ambiguous match.
+  function matchNik(value){
+    const nik=String(value??'').trim();
+    clear();exactNik='';$('q').value='';$('list').replaceChildren();
+    if(!ready){
+      $('siksStatus').textContent='Daftar keluarga belum siap. Klik Muat ulang.';
+      return;
+    }
+    if(!/^[0-9]{16}$/.test(nik)){
+      $('siksStatus').textContent='NIK pengurus harus 16 digit lengkap. Salin ulang atau tempel NIK ke kolom pencarian.';
+      $('q').focus?.();return;
+    }
+    exactNik=nik;
+    const matches=list();
+    if(matches.length!==1){
+      $('siksStatus').textContent=matches.length
+        ? 'NIK terdaftar lebih dari satu kali di PKH-KU. Periksa data KPM; foto tidak dibuka otomatis.'
+        : 'NIK tidak ditemukan di daftar KPM Anda. Periksa NIK pengurus atau pembaruan data.';
+      return;
+    }
+    show(matches[0]);
+    $('siksStatus').textContent='KPM ditemukan berdasarkan NIK pengurus. Periksa nama, anggota, kegiatan, dan periode.';
+  }
+  async function callSiks(){
+    if(!ready)return;
+    const id=++clipSeq;
+    exactNik='';clear();$('q').value='';$('list').replaceChildren();
+    $('siksStatus').textContent='Membaca NIK yang Anda salin…';
+    try{
+      if(!navigator.clipboard?.readText)throw Error('Clipboard tidak tersedia');
+      const value=await navigator.clipboard.readText();
+      if(id!==clipSeq)return;
+      matchNik(value);
+    }catch{
+      if(id!==clipSeq)return;
+      $('siksStatus').textContent='Papan klip tidak bisa dibaca. Tempel NIK pengurus lengkap ke kolom pencarian (Ctrl+V).';
+      $('q').focus?.();
+    }
   }
   function card(section,r,p){
     const a=add(section,'article');
@@ -128,17 +171,19 @@ export function mountEvidence(owner, call, today, demo=false) {
     }
   }
   async function load(){
-    const old=selected?.kpmId,id=++seq;clear();rows=[];$('list').replaceChildren();
-    $('info').textContent='Memuat daftar keluarga…';$('q').disabled=true;
+    const old=selected?.kpmId,id=++seq;clipSeq++;ready=false;clear();rows=[];$('list').replaceChildren();
+    $('siksStatus').textContent='';$('info').textContent='Memuat daftar keluarga…';$('q').disabled=true;$('callSiks').disabled=true;
     try{
       const data=await call('getKpmDirectory',{});
       if(seq!==id)return;
-      rows=data;$('info').textContent='';list();
-      const r=rows.find(x=>x.kpmId===old);if(r)show(r);
+      rows=data;ready=true;$('info').textContent='';
+      if(exactNik)matchNik(exactNik);
+      else{list();const r=rows.find(x=>x.kpmId===old);if(r)show(r);}
     }catch{if(id===seq)$('info').textContent='Daftar gagal dimuat. Coba Muat ulang.';}
-    finally{if(id===seq)$('q').disabled=false;}
+    finally{if(id===seq){$('q').disabled=false;$('callSiks').disabled=!ready;}}
   }
-  $('q').oninput=()=>{clear();list();};
+  $('callSiks').onclick=callSiks;
+  $('q').oninput=()=>{clipSeq++;exactNik='';$('siksStatus').textContent='';const value=$('q').value.trim();if(/^[0-9]{16}$/.test(value))matchNik(value);else{clear();list();}};
   $('period').onchange=()=>{if(selected)show(selected);};
   $('reload').onclick=load;
   $('launch').onclick=()=>{dlg.showModal();load();};
