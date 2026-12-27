@@ -109,6 +109,8 @@ async function session(username) {
   return { token: "session", profile };
 }
 window.pkh = async function (fn,...args) {
+  if (import.meta.env.VITE_PREVIEW_READONLY === "1" && !["login","validateSession","logout"].includes(fn) && !/^(get|list|scan|evidence|info)/.test(fn))
+    throw Error("Mode uji aman: tindakan perubahan data dinonaktifkan. Gunakan aplikasi produksi untuk menyimpan perubahan.");
   const write=/^(save|update|create|resubmit|koreksi|changeOwnPassword|setGroup)/.test(fn);
   if(write) await drive?.guard(fn);
   const result=await action(fn,...args);
