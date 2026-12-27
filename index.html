@@ -2102,7 +2102,9 @@ async function chooseKpm(id){
  $('selectedKpm').innerHTML=`<img id="selectedKpmPhoto" alt="Foto KPM"><div class="info"><strong>${esc(selectedKpm.name)}</strong><div class="muted">NIK: ${esc(selectedKpm.nik)}<br>${esc(selectedKpm.assistance)} • Kohor: ${esc(selectedKpm.kohor)}<br>${esc(selectedKpm.kampung)}, RT ${esc(selectedKpm.rt)}/RW ${esc(selectedKpm.rw)}, ${esc(selectedKpm.desa)}</div></div>`;
  loadKpmPhoto(id,$('selectedKpmPhoto'));
  const commitComponents=selectedKpm.slots=row.components.slice();
- $('commitItems').innerHTML=commitComponents.length?commitComponents.map(c=>{
+ const legacyLabels=[...new Set((row.legacyReports||[]).map(r=>r.component))];
+ const legacyNotice=legacyLabels.length?'<div class="panel" style="border:1px solid #e5b85c;background:#fff8e8;margin-bottom:10px"><b>Laporan eviden lama masih tersimpan</b><p>Masih ada laporan gabungan untuk '+esc(legacyLabels.join(', '))+'. Foto lama tidak dihapus, tetapi belum dapat dihitung sebagai eviden per anggota. Lengkapi foto masing-masing nama di bawah.</p></div>':'';
+ $('commitItems').innerHTML=legacyNotice+(commitComponents.length?commitComponents.map(c=>{
   const role=pairRoles.get(c),kc=key(c),count=role?1:(selectedKpm.componentDetails||{})[c]||'';
   const start=role==='Suami'||role==='Balita ke-1'?'<div class="pair-grid">':'';
   const end=role==='Istri'||role==='Balita ke-2'?'</div>':'';
