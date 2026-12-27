@@ -430,6 +430,10 @@ async function action(fn, token, d, arg, rp) {
         const submittedComponents = parts.filter((c) =>
           submittedReports.some((r) => r.component === c),
         );
+        const legacyReports = submittedReports.filter((r) =>
+          (r.component === "Lansia" && Number(componentDetails.Lansia) === 2) ||
+          (r.component === "Balita" && Number(componentDetails.Balita) === 2),
+        );
         return {
           ...m,
           components: parts,
@@ -438,11 +442,12 @@ async function action(fn, token, d, arg, rp) {
           componentNames: detail.nama_komponen || {},
           submittedReports,
           submittedComponents,
+          legacyReports,
           expectedCount: parts.length,
           submittedCount: submittedComponents.length,
           status: m.komit
             ? "SUDAH"
-            : submittedComponents.length
+            : submittedComponents.length || legacyReports.length
               ? "BELUM LENGKAP"
               : "BELUM",
         };
