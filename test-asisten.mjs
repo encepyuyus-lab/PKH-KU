@@ -78,6 +78,9 @@ assert.deepEqual(reportsB.map(r=>r.personName),['Ayu','Rani']);
 assert(reportsB.every(r=>r.src));
 await assert.rejects(call('evidenceMonth','unknown','2026-11'));
 await assert.rejects(call('getSiksObservation',{kpmId:'unknown',nik:'0000000000000012'}));
+const previewCall=new Function('db','window',src.slice(src.indexOf('export async function read')).replaceAll('export ','').replace('import.meta.env.VITE_PREVIEW_READONLY === "1"','true')+'\nctx=arguments[2];return (fn,...a)=>action(fn,"session",...a)')(db,{...window},session);
+await assert.rejects(previewCall('recordSiksObservation',{kpmId:'a',nik:'0000000000000012',period:'2026-12',componentType:'LANSIA',personName:'Budi'}),/Mode uji aman/);
+
 await assert.rejects(call('recordSiksObservation',{kpmId:'a',nik:'0000000000000012',period:'2026-99',componentType:'LANSIA',personName:'Budi'}));
 session.owner=false;await assert.rejects(call('getSiksObservation',{kpmId:'a',nik:'0000000000000012'}));session.owner=true;
 await assert.rejects(call('evidenceMonth','a','2026-14'));
