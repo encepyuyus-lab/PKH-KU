@@ -252,7 +252,7 @@ await db.query(
   "update pkh_private.rincian set info=info||jsonb_build_object('komponen',$2::text) where kid=$1",
   [kid, "Lansia, Balita"],
 );
-await db.exec(readFileSync("supabase/migrations/20261227121700_komponen_individu.sql", "utf8"));
+await db.exec(readFileSync("supabase/migrations/20261227124849_komponen_individu.sql", "utf8"));
 await login(4);
 const backfilledMember = (await action("anggota"))[kid];
 assert.equal(
