@@ -19,7 +19,7 @@ export function createFormLookup(call,{uuid=()=>crypto.randomUUID(),clock=()=>Da
    if(disposed||rev!==revision)return fail('stale','Pilihan KPM sudah berubah.');
    const matches=rows.filter(r=>String(r.nik??'').trim()===nik);
    if(matches.length!==1)return rejected(matches.length?'duplicate':'not-found',matches.length?'NIK terdaftar ganda.':'NIK tidak ditemukan pada daftar Pendamping.');
-   const row=matches[0];if(!row.kpmId||!safeText(row.name,160))return rejected('invalid','Identitas pengurus belum lengkap.');active={id:uuid(),kpmId:row.kpmId,name:safeText(row.name,160),group:safeText(row.groupName,120),expires:clock()+30*60*1000};
+   const row=matches[0];if(!row.kpmId||!safeText(row.name,160))return rejected('invalid','Identitas pengurus belum lengkap.');active={id:uuid(),kpmId:row.kpmId,nik,name:safeText(row.name,160),group:safeText(row.groupName,120),expires:clock()+30*60*1000};
    preview({type:'lookup-match',row,directory:rows});
    return {ok:true,selectionId:active.id,name:active.name,groupName:active.group};
  }
@@ -28,6 +28,9 @@ export function createFormLookup(call,{uuid=()=>crypto.randomUUID(),clock=()=>Da
    if(disposed||!a||a.expires<clock()||request.selectionId!==a.id)return fail('expired','Salin ulang NIK pengurus pada SIKS-NG.');
    const person=safeText(request.personName,120),period=request.period,type=request.componentType;
    if(!person||!validPeriod(period)||!['LANSIA','AUD'].includes(type))return fail('context','Anggota, komponen atau periode formulir belum pasti.');
+   // This is the visible member of this form, not a complete roster. Record
+   // independently of photo availability or confirmation, never in the SIKS reply.
+   preview({type:'member-observed',kpmId:a.kpmId,nik:a.nik,period,personName:person,componentType:type});
    const rows=await call('evidenceMonth',a.kpmId,period);
    if(disposed||active!==a||rev!==revision||prep!==preparation||a.expires<clock())return fail('stale','KPM telah berubah.');
    if(rows.some(r=>r.kpmId!==a.kpmId||r.period!==period))return fail('scope','Laporan berada di luar konteks yang dipilih.');
@@ -97,5 +100,6 @@ export function mountFormProvider(call,onStatus=()=>{},onPreview=()=>{}){
  post('provider-online');
  return ()=>{disposed=true;lookup.dispose();window.removeEventListener('message',listener);post('provider-offline');};
 }
+
 
 
