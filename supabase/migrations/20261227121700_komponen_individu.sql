@@ -18,7 +18,7 @@ begin
   detail := '{}'::jsonb;
  end;
 
- foreach bagian in array regexp_split_to_array(coalesce(info_input->>'komponen',''), '\\s*,\\s*') loop
+ foreach bagian in array regexp_split_to_array(coalesce(info_input->>'komponen',''), '[[:space:]]*,[[:space:]]*') loop
   if bagian='Lansia' and detail->>'Lansia'='2' then
    hasil:=array_append(hasil,'Lansia Suami');
    hasil:=array_append(hasil,'Lansia Istri');
