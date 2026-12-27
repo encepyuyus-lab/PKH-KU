@@ -37,6 +37,10 @@ function panggil_(kunci,opsi) {
   if(res.getResponseCode()!==200) throw Error('Sinkronisasi ditolak. Periksa koneksi di PKH-KU.');
   return JSON.parse(res.getContentText());
 }
+function sha256_(bytes){
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,bytes)
+    .map(x=>('0'+(x&255).toString(16)).slice(-2)).join('');
+}
 function sinkron() {
   const lock=LockService.getUserLock();
   if(!lock.tryLock(500))return;
@@ -61,10 +65,23 @@ function sinkron() {
       const mime=item.isi.split(';')[0].slice(5);
       const name=item.jenis+'-'+item.id+'.'+mime.split('/')[1];
       const bytes=Utilities.base64Decode(item.isi.split(',')[1]);
+      // A previous attempt may have left a same-name file with different bytes.
+      // Reuse only a file whose content hash matches this exact queued payload.
+      const expectedSha=sha256_(bytes);
       const files=dir.getFilesByName(name);
-      const file=files.hasNext()?files.next():dir.createFile(Utilities.newBlob(bytes,mime,name));
-      const sha=Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,file.getBlob().getBytes()).map(x=>('0'+(x&255).toString(16)).slice(-2)).join('');
-      kirim({id:item.id,file:file.getId(),sha});
+      let file=null;
+      while(files.hasNext()){
+        const candidate=files.next();
+        if(candidate.isTrashed())continue;
+        const candidateSha=sha256_(candidate.getBlob().getBytes());
+        if(candidateSha===expectedSha && !file) file=candidate;
+        else candidate.setTrashed(true);
+      }
+      if(!file) file=dir.createFile(Utilities.newBlob(bytes,mime,name));
+      const storedSha=sha256_(file.getBlob().getBytes());
+      if(storedSha!==expectedSha)throw Error('Verifikasi file Google Drive gagal. Coba sinkronkan ulang.');
+      const ack=kirim({id:item.id,file:file.getId(),sha:storedSha});
+      if(!ack || ack.ok!==true)throw Error('Google Drive menyimpan file, tetapi konfirmasi database belum diterima. Sinkronisasi akan dicoba ulang.');
     }
   } catch(e) {
     try {kirim({gagal:true});} catch(ignore){}
