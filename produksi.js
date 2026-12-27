@@ -487,6 +487,15 @@ async function action(fn, token, d, arg, rp) {
     }
     case "getKetuaReportMessages":
       return messages(d);
+    case "recordSiksDraft":
+    case "getSiksDraftSummary": {
+      const recording=fn==="recordSiksDraft",active=ctx;
+      if(!owner||recording&&previewReadonly)throw Error("Perekaman hanya untuk Pendamping pada produksi.");
+      if(recording&&(!["kpm","daftar","anggota"].includes(d?.action)||typeof d.nik!=="string"||!/^\d{16}$/.test(d.nik)))throw Error("Perekaman belum valid.");
+      const result=await rpc("draf_siks",{aksi:recording?d.action:"ringkasan",data:recording?d:{}});
+      if(ctx!==active)throw Error("Sesi berakhir");
+      return result;
+    }
     case "getSiksObservation":
     case "recordSiksObservation": {
       const member = members.find(m=>m.kpmId===d?.kpmId);

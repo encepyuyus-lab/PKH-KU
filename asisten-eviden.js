@@ -44,6 +44,7 @@ export function mountEvidence(owner, call, today, demo=false) {
   <input id="q" aria-label="Cari keluarga" placeholder="Nama, NIK pengurus, atau kelompok" autocomplete="off"><div id="list"></div></details>
   <div class="bar"><select id="period" aria-label="Periode"></select><button id="reload">Muat ulang</button></div>
   <div id="info" role="status"></div>
+  <details id="draftPanel"><summary>Perekaman komponen SIKS-NG</summary><small>Hanya draf. Salin NIK pengurus, buka Aksi, lalu salin NIK setiap anggota. Data induk tidak berubah.</small><div class="bar"><button type="button" id="draftToggle">Mulai perekaman</button><button type="button" id="draftRefresh">Periksa hasil</button></div><small id="draftStatus" role="status">Perekaman belum aktif.</small><small id="draftTotals" role="status"></small></details>
   <div id="observedPanel" hidden><small id="observedStatus" role="status" aria-live="polite"></small><details id="observedMore"><summary>Komponen SIKS-NG teramati</summary><div id="observedList"></div><small>Hanya nama yang terlihat saat membuka formulir; bukan daftar komponen lengkap. Data induk dan laporan tidak berubah.</small></details></div>
   <div id="cards"></div>
   <small>Foto dan catatan asli. Periksa anggota serta bulan sebelum menyimpan di SIKS-NG. Asisten tidak menekan Simpan otomatis.</small></main></dialog>`;
@@ -151,7 +152,30 @@ export function mountEvidence(owner, call, today, demo=false) {
       show(selected,event);
     }
   }
-  const stopFormProvider=demo?()=>{}:mountFormProvider(call,message=>{$('backgroundStatus').textContent=message;},mirrorEvent);
+  let draftRecording=false,draftSummarySeq=0;
+  async function refreshDraft(){
+    const seq=++draftSummarySeq;
+    try{const r=await call('getSiksDraftSummary',{});if(seq!==draftSummarySeq)return;
+      $('draftTotals').textContent='Keluarga '+r.families+' · cocok '+r.matched+' · belum ada '+r.unmatched+' · NIK ganda '+r.duplicate+' · NIK anggota '+r.completeMembers+'/'+r.members+' · konflik '+r.conflicts;
+    }catch{if(seq===draftSummarySeq)$('draftTotals').textContent='Ringkasan belum dapat dimuat.';}
+  }
+  function draftFeedback(r){
+    if(!draftRecording)return;
+    $('draftStatus').textContent=r.error?'Perekaman belum tersimpan; periksa koneksi.':
+      (r.match==='matched'?'Cocok · '+r.groupName:r.match==='unmatched'?'KPM belum ada — masuk pemeriksaan':'NIK ganda — perlu pemeriksaan')+
+      ' · NIK anggota '+r.completeMembers+'/'+r.members+(r.conflicts?' · konflik '+r.conflicts:'');
+    void refreshDraft();
+  }
+  $('draftToggle').addEventListener('click',()=>{
+    if(demo)return;
+    draftRecording=!draftRecording;
+    $('draftToggle').textContent=draftRecording?'Hentikan perekaman':'Mulai perekaman';
+    $('draftStatus').textContent=draftRecording?'Aktif. Salin NIK pengurus di SIKS-NG.':'Perekaman berhenti. Draf tersimpan tetap ada.';
+    void refreshDraft();
+  });
+  $('draftRefresh').addEventListener('click',refreshDraft);
+  if(demo)$('draftPanel').hidden=true;
+  const stopFormProvider=demo?()=>{}:mountFormProvider(call,message=>{$('backgroundStatus').textContent=message;},mirrorEvent,{recording:()=>draftRecording,onDraft:draftFeedback});
   // Extension bridge: no storage, no background clipboard access; only a ready dialog.
   const channel='PKH-SIKS-BRIDGE-1';
   let bridgeToken=null,bridgeLast=0;
