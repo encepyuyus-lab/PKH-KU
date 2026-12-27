@@ -1,5 +1,6 @@
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
 import {mountEvidence} from './asisten-eviden.js';
 const src=readFileSync(new URL('./produksi.js',import.meta.url),'utf8');
 const groupRows={
@@ -109,8 +110,8 @@ class El {
  set src(v){this.onload()}
  replaceChildren(){this.children=[]}
  remove(){this.removed=true;if(this._id&&documentNodes[this._id]===this)delete documentNodes[this._id]}
- showModal(){}
- close(){this.onclose?.()}
+ showModal(){this.open=true;}
+ close(){this.open=false;this.onclose?.()}
 }
 global.document={
  getElementById(id){
@@ -119,6 +120,11 @@ global.document={
  },
  createElement:t=>new El(t)
 };
+// Browser bridge mock. A message is accepted only by an open, ready dialog.
+const bridgePosts=[],bridgeListeners=new Set();
+globalThis.window={location:{origin:'https://pkh-ku.pkhkuok.workers.dev'},postMessage(m,origin){bridgePosts.push({m,origin});},addEventListener(type,h){if(type==='message')bridgeListeners.add(h);},removeEventListener(type,h){bridgeListeners.delete(h);}};
+if(!globalThis.crypto?.randomUUID)Object.defineProperty(globalThis,'crypto',{configurable:true,value:{randomUUID}});
+function bridgeSend(m,origin=globalThis.window.location.origin,source=globalThis.window){for(const h of bridgeListeners)h({source,origin,data:{channel:'PKH-SIKS-BRIDGE-1',...m}});}
 mountEvidence(false,call,'2026-12-27');assert.ok(!els.host);
 const wait=ms=>new Promise(done=>setTimeout(done,ms));
 const disposeFirst=mountEvidence(true,async()=>[], '2026-12-27');
@@ -213,6 +219,25 @@ let pending=els.callSiks.onclick();
 els.q.value='0000000000000034';els.q.oninput();
 releaseClipboard('0000000000000012');await pending;await wait(60);
 assert.match(els.info.textContent,/Test B/);
+// One-click extension forwarding: ready token, correct origin, exact match and newest order.
+const currentBridge=bridgePosts.filter(x=>x.m.type==='pkh-ready').at(-1).m.token;
+bridgeSend({type:'extension-ready',token:currentBridge});
+assert.match(els.bridgeStatus.textContent,/satu klik siap/);
+const order=Date.now()*1000+30;
+requested=[];
+bridgeSend({type:'extension-nik',token:'wrong',nik:'0000000000000012',order});
+bridgeSend({type:'extension-nik',token:currentBridge,nik:'0000000000000012',order},'https://unrelated.example');
+assert.equal(requested.length,0);
+bridgeSend({type:'extension-nik',token:currentBridge,nik:'0000000000000012',order});
+await wait(60);
+assert.match(els.info.textContent,/Test A/);
+assert.equal(requested.length,3);
+assert(requested.every(x=>x.k==='a'));
+requested=[];
+bridgeSend({type:'extension-nik',token:currentBridge,nik:'0000000000000034',order:order+1});
+bridgeSend({type:'extension-nik',token:currentBridge,nik:'0000000000000012',order});
+await wait(60);assert.match(els.info.textContent,/Test B/);
+assert(requested.every(x=>x.k==='b'));
 // Duplicate exact NIKs are blocked, including clicking either result.
 directoryOverride=[...(await call('getKpmDirectory',{})),{kpmId:'duplicate',name:'Duplicate',groupName:'Group D',nik:'0000000000000012'}];
 await els.reload.onclick();await wait(5);
@@ -231,10 +256,14 @@ releaseClipboard('0000000000000012');await pending;
 assert.equal(els.cards.children.length,0);
 assert.equal(els.list.children.length,0);
 assert.equal(els.siksStatus.textContent,'');
+const closedToken=bridgePosts.filter(x=>x.m.type==='pkh-ready').at(-1).m.token;
+requested=[];bridgeSend({type:'extension-nik',token:closedToken,nik:'0000000000000012',order:Date.now()*1000});
+assert.equal(requested.length,0);assert.equal(els.cards.children.length,0);
 const secondHost=hostNodes.at(-1);
 assert.notEqual(firstHost,secondHost);
 assert.ok(firstHost.removed,'the previous launcher host must be removed');
 assert.equal(hostNodes.filter(x=>!x.removed).length,1,'only one Asisten Eviden launcher may remain');
 dispose();assert.ok(secondHost.removed);assert.equal(els.list.children.length,0);
 disposeFirst();assert.equal(hostNodes.filter(x=>!x.removed).length,0);
-console.log('OK • Asisten, multi-kelompok, nama anggota, unduhan, panggil SIKS-NG, validasi NIK, duplikasi, izin clipboard, dan race/close');
+assert.equal(bridgeListeners.size,0);
+console.log('OK • Asisten, panggil SIKS-NG, pencocokan NIK, duplikasi, clipboard, mode satu klik, origin, token, urutan dan penutupan');
