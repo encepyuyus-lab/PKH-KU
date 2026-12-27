@@ -1,0 +1,54 @@
+{
+  "manifest_version": 3,
+  "name": "PKH-KU Asisten Eviden",
+  "version": "2.2.0",
+  "description": "Pencocokan bukti asli Pendamping dan pengisian draf komitmen pada formulir SIKS-NG setelah tindakan pengguna.",
+  "minimum_chrome_version": "111",
+  "host_permissions": [
+    "https://pkh-ku.pkhkuok.workers.dev/*",
+    "https://siks.kemensos.go.id/*"
+  ],
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://siks.kemensos.go.id/*"
+      ],
+      "js": [
+        "target.js",
+        "siks-main.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://siks.kemensos.go.id/*"
+      ],
+      "js": [
+        "target.js",
+        "form.js",
+        "siks-relay.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://pkh-ku.pkhkuok.workers.dev/*"
+      ],
+      "js": [
+        "pkh-relay.js"
+      ],
+      "run_at": "document_start"
+    }
+  ],
+  "action": {
+    "default_title": "PKH-KU Penghubung SIKS-NG",
+    "default_popup": "status.html"
+  },
+  "permissions": [
+    "scripting"
+  ]
+}

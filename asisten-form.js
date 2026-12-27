@@ -5,14 +5,28 @@ const validPeriod=v=>typeof v==='string'&&/^20\d\d-(0[1-9]|1[0-2])$/.test(v);
 const validNik=v=>typeof v==='string'&&/^\d{16}$/.test(v);
 const safeText=(v,max)=>typeof v==='string'&&v.trim().length<=max?v.trim():'';
 
-export function createFormLookup(call,{uuid=()=>crypto.randomUUID(),clock=()=>Date.now(),onPreview=()=>{}}={}){
- let active=null,revision=0,preparation=0,disposed=false;
+export function createFormLookup(call,{uuid=()=>crypto.randomUUID(),clock=()=>Date.now(),onPreview=()=>{},recording=()=>false,onDraft=()=>{}}={}){
+ let active=null,draft=null,revision=0,preparation=0,disposed=false;
  const preview=(event)=>{try{onPreview(event);}catch{}};
  const fail=(code,message)=>({ok:false,code,message});
- async function lookup(nik){
-   const rev=++revision;active=null;preparation++;
+ async function lookup(nik, draftName=''){
+   const rev=++revision;active=null;draft=null;preparation++;
    if(disposed)return fail('stale','Sesi telah ditutup.');
    preview({type:'lookup-start'});
+   let draftResult=null, draftId=null;
+   if(recording()&&validNik(nik)&&safeText(draftName,160)){
+     try{
+       const r=await call('recordSiksDraft',{action:'kpm',nik,name:safeText(draftName,160)});
+       if(disposed||rev!==revision)return fail('stale','Pilihan KPM sudah berubah.');
+       if(r?.ok!==true)throw Error('Draf belum tersimpan');
+       draftId=uuid();draft={id:draftId,nik,expires:clock()+30*60*1000};draftResult=r;onDraft(r);
+     }catch{if(disposed||rev!==revision)return fail('stale','Pilihan KPM sudah berubah.');onDraft({error:true});}
+   }
+   const d=draftId?{draftId,draftResult}:recording()?{draftError:true}:{};
+   return {...await find(nik,rev),...d};
+ }
+ async function find(nik,rev){
+   if(disposed||rev!==revision)return fail("stale","Sesi telah berubah.");
    const rejected=(code,message)=>{if(!disposed&&rev===revision)preview({type:'lookup-failed',message});return fail(code,message);};
    if(!validNik(nik))return rejected('invalid','NIK lengkap 16 digit diperlukan.');
    let rows;try{rows=await call('getKpmDirectory',{});}catch{return rejected('load','Daftar KPM belum dapat dimuat.');}
@@ -70,13 +84,30 @@ export function createFormLookup(call,{uuid=()=>crypto.randomUUID(),clock=()=>Da
    }
    return fail('ambiguous',exact.length>1||unknown.length?'Identitas atau jumlah laporan belum pasti. Pilih eviden secara manual.':'Tidak ada eviden anggota dan bulan yang cocok.');
  }
- return {lookup,prepare,clear(){revision++;preparation++;active=null;if(!disposed)preview({type:'lookup-clear'});},dispose(){disposed=true;revision++;active=null;}};
+ async function capture(request){
+   const a=draft,rev=revision;
+   if(disposed||!recording()||!a||request.draftId!==a.id||a.expires<clock())return fail('draft-expired','Perekaman tidak aktif atau KPM berubah. Salin ulang NIK pengurus.');
+   const normalizeRow=r=>({name:safeText(r?.name,120),component:safeText(r?.component,80),mask:safeText(r?.mask,25)});
+   let args;
+   if(request.action==='draft-roster'&&Array.isArray(request.items)&&request.items.length>=1&&request.items.length<=100){
+     args={action:'daftar',items:request.items.map(normalizeRow)};
+   }else if(request.action==='draft-member'&&validNik(request.memberNik)){
+     args={action:'anggota',...normalizeRow(request.member),memberNik:request.memberNik};
+   }else return fail('invalid','Data daftar belum valid.');
+   try{
+     const result=await call('recordSiksDraft',{...args,nik:a.nik});
+     if(disposed||rev!==revision||draft!==a||!recording())return fail('stale','Pilihan KPM sudah berubah.');
+     if(result?.ok!==true)throw Error('Draf belum tersimpan');
+     onDraft(result);return result;
+   }catch{onDraft({error:true});return fail('draft-failed','Draf belum tersimpan. Ulangi tindakan pada daftar yang sama.');}
+ }
+ return {lookup,prepare,capture,clear(){revision++;preparation++;active=null;draft=null;if(!disposed)preview({type:'lookup-clear'});},dispose(){disposed=true;revision++;active=null;draft=null;}};
 }
 
-export function mountFormProvider(call,onStatus=()=>{},onPreview=()=>{}){
+export function mountFormProvider(call,onStatus=()=>{},onPreview=()=>{},options={}){
  const token=globalThis.crypto?.randomUUID?.();
  if(!token)return ()=>{};
- const lookup=createFormLookup(call,{onPreview});
+ const lookup=createFormLookup(call,{onPreview,...options});
  let disposed=false;
  const post=(type,extra={})=>window.postMessage({channel:CHANNEL,type,token,...extra},window.location.origin);
  const listener=async event=>{
@@ -86,8 +117,9 @@ export function mountFormProvider(call,onStatus=()=>{},onPreview=()=>{}){
    if(m.type!=='form-request'||m.token!==token||typeof m.id!=='string'||!/^[-a-z0-9]{12,80}$/i.test(m.id))return;
    let result;
    try{
-     if(m.action==='lookup')result=await lookup.lookup(m.nik);
+     if(m.action==='lookup')result=await lookup.lookup(m.nik,m.draftName);
      else if(m.action==='prepare')result=await lookup.prepare(m);
+     else if(['draft-roster','draft-member'].includes(m.action))result=await lookup.capture(m);
      else if(m.action==='clear'){lookup.clear();result={ok:true};}
      else result={ok:false,code:'invalid',message:'Tindakan tidak dikenal.'};
    }catch{result={ok:false,code:'load',message:'Data PKH-KU belum dapat dimuat. Periksa koneksi atau sesi.'};}
