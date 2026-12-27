@@ -23,8 +23,20 @@ rows=[{...row,result:'Tidak Memenuhi'}];assert.equal((await provider.prepare(req
 rows=[{...row,status:'Koreksi'}];assert.equal((await provider.prepare(request)).ok,false);
 rows=[{...row,notes:'',src:'https://example.invalid'}];assert.equal((await provider.prepare(request)).ok,false);
 rows=[{...row,notes:'a'.repeat(251)}];r=await provider.prepare(request);assert.equal(r.note,'');assert.equal(r.noteTooLong,true);
+// Real legacy case: multiple unnamed reports with distinct archived photos.
+const photo2='data:image/jpeg;base64,ZGVm';
+const choiceRequest={...request,allowChoices:true};
+rows=[{...row,personName:'',notes:'',src:photo},{...row,personName:'',notes:'',src:photo2}];
+r=await provider.prepare(choiceRequest);assert.equal(r.match,'choose');assert.equal(r.choices.length,2);assert.deepEqual(r.choices.map(c=>c.photo),[photo,photo2]);assert(r.choices.every(c=>c.note===''));
+assert.equal((await provider.prepare(request)).ok,false);
+rows=[...rows,{...row,personName:'Anggota berbeda',src:'data:image/png;base64,AAAA'}];r=await provider.prepare(choiceRequest);assert.equal(r.choices.length,2);
+rows=[{...row,personName:'',notes:'',src:photo2}];r=await provider.prepare(choiceRequest);assert.equal(r.match,'confirm');assert.equal(r.note,'');
+rows=[row,{...row,notes:'Catatan kedua',src:photo2}];r=await provider.prepare(choiceRequest);assert.equal(r.match,'choose');assert.equal(r.choices.length,2);
+rows=[{...row,personName:'',notes:'',src:photo,status:'Koreksi'},{...row,personName:'',notes:'',src:photo2}];r=await provider.prepare(choiceRequest);assert.equal(r.choices.length,1);assert.equal(r.totalCandidates,2);assert.equal(r.choices[0].photo,photo2);
+rows=[];assert.equal((await provider.prepare(choiceRequest)).code,'not-found');
 rows=[row];let resolve;delay=new Promise(r=>resolve=r);const pending=provider.prepare(request);await provider.lookup(nik);resolve(rows);assert.equal((await pending).code,'stale');delay=null;
 directory=[directory[0],directory[0]];assert.equal((await provider.lookup(nik)).code,'duplicate');
 directory=[directory[0]];select=await provider.lookup(nik);time+=31*60*1000;assert.equal((await provider.prepare({...request,selectionId:select.selectionId})).code,'expired');
 provider.dispose();assert.equal((await provider.lookup(nik)).ok,false);
 console.log('Asisten form: identitas, komponen, periode, ambiguitas, bukti asli, kedaluwarsa dan perubahan pilihan lulus.');
+
