@@ -1,7 +1,14 @@
+const EVIDENCE_HOST_ID = 'pkhAsistenEvidenceHost';
+
 export function mountEvidence(owner, call, today, demo=false) {
+  if(!owner) return ()=>{};
   const anchor=document.getElementById('dashboardCommitProgress');
-  if(!owner || !anchor) return ()=>{};
+  if(!anchor) return ()=>{};
+  // A session can be restored more than once while requests are still resolving.
+  // Keep the dashboard launcher idempotent: one active host per document.
+  document.getElementById(EVIDENCE_HOST_ID)?.remove();
   const host=document.createElement('div');
+  host.id=EVIDENCE_HOST_ID;
   anchor.before(host);
   const root=host.attachShadow({mode:'closed'});
   root.innerHTML=`
