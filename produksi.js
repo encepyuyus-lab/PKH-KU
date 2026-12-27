@@ -1,3 +1,5 @@
+import { mountEvidence } from './asisten-eviden.js';
+let removeEvidence;
 import {drivePanel} from "./drive.js";
 let drive;
 import "./riwayat.js";
@@ -42,6 +44,7 @@ export function image(x) {
     : null;
 }
 async function session(username) {
+  removeEvidence?.();
   const role = await rpc("dasbor_saya");
   if (role?.admin) {
     location.replace("/admin.html");
@@ -98,6 +101,11 @@ async function session(username) {
   drive?.stop();
   drive=drivePanel(db,owner);
   ctx = { groups, members, profile, owner };
+  const currentSession = ctx;
+  removeEvidence = mountEvidence(owner, (name,...args) => {
+    if (!owner || currentSession !== ctx) throw Error("Sesi berakhir");
+    return action(name,"session",...args);
+  },now());
   return { token: "session", profile };
 }
 window.pkh = async function (fn,...args) {
@@ -138,6 +146,7 @@ async function action(fn, token, d, arg, rp) {
     return session(sessionStorage.getItem("username"));
   if (fn === "logout") {
     drive?.stop();
+    removeEvidence?.();
     ctx = null;
     sessionStorage.removeItem("username");
     await db.auth.signOut({ scope: "local" });
@@ -447,6 +456,18 @@ async function action(fn, token, d, arg, rp) {
       return ok;
     case "getKetuaReportMessages":
       return messages(d);
+    case "evidenceMonth": {
+      const member = members.find(m => m.kpmId === d);
+      if (!owner || !member || !/^20\d\d-(0[1-9]|1[0-2])$/.test(arg))
+        throw Error("Periksa anggota dan periode");
+      const active = ctx;
+      const rows = (await ledger("K",arg,member.groupId)).filter(r =>
+        r.kpmId === d && /^(Lansia|Balita|Anak Usia Dini)\b/i.test(r.component));
+      if (ctx !== active) throw Error("Sesi berakhir");
+      const photos = await mediaFor(rows.filter(r=>r.hasPhoto).map(r=>r.reportId));
+      if (ctx !== active) throw Error("Sesi berakhir");
+      return rows.map(r=>({...r,src:photos[r.reportId]?.komitmen || ""}));
+    }
     case "getCommitmentPhotos": {
       const rows = await mediaFor(d);
       return {
@@ -691,3 +712,4 @@ async function action(fn, token, d, arg, rp) {
       throw Error("Fungsi ini belum terhubung di versi uji.");
   }
 };
+
