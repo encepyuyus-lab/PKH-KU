@@ -21,6 +21,10 @@ const sync=async(opts,key='b')=>(await db.query("select drive_sinkron(repeat($1,
 await db.exec("savepoint denied");
 await assert.rejects(sync({pasang:'a'.repeat(72)}),{code:'42501'});
 await db.exec("rollback to denied;set role authenticated");
+// A normal authenticated account must not impersonate a Drive connector by supplying forged client metadata.
+await db.exec(`reset role;update auth.users set raw_app_meta_data=jsonb_build_object('drive',false,'pemilik',id) where id='${id(2)}';set role authenticated;savepoint spoofed;set test.uid='${id(2)}'`);
+await assert.rejects(sync({pasang:'a'.repeat(72)}),/Perangkat tidak terdaftar/);
+await db.exec("rollback to spoofed");
 await sync({pasang:'a'.repeat(72)});
 await db.exec(`reset role;insert into pkh_private.rincian(kid,info,foto) select id,'{}','data:image/jpeg;base64,/9j/AA==' from public.kpm;set role authenticated;`);
 const job=await sync({});
