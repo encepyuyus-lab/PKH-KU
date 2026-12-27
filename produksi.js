@@ -368,7 +368,7 @@ async function action(fn, token, d, arg, rp) {
     case "getKpmForEdit": {
       const k = (await directory()).find((m) => m.kpmId === d);
       const detail = (await service("anggota", {}, k.groupId))[d];
-      return { ...k, componentDetails: JSON.parse(detail?.detail || "{}") };
+      return { ...k, componentDetails: JSON.parse(detail?.detail || "{}"), componentNames: detail?.nama_komponen || {} };
     }
     case "saveKpm":
     case "updateKpm":
@@ -389,6 +389,7 @@ async function action(fn, token, d, arg, rp) {
             desa: d.desa,
             kohor: d.kohor,
             detail: JSON.stringify(d.componentDetails),
+            nama_komponen: d.componentNames || {},
             komponen:
               Object.keys(d.componentDetails).join(", ") || "Non-Komponen",
           },
@@ -417,6 +418,7 @@ async function action(fn, token, d, arg, rp) {
           components: parts,
           componentsText: m.components,
           componentDetails: JSON.parse(detail[m.kpmId]?.detail || "{}"),
+          componentNames: detail[m.kpmId]?.nama_komponen || {},
           submittedReports,
           submittedComponents,
           expectedCount: parts.length,
