@@ -2,7 +2,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 const html=readFileSync('index.html','utf8'),js=readFileSync('produksi.js','utf8');
-for(const m of html.matchAll(/<script>([\\s\\S]*?)<\\/script>/g))new vm.Script(m[1]);
+for(const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g))new vm.Script(m[1]);
 const parts=['Lansia Suami','Lansia Istri','Balita ke-1','Balita ke-2','SD'],period='2026-10',records=[],nodes={};
 const ui={window:{},token:'t',commitSelectedPeriod:period,esc:String,key:c=>c.replace(/[^a-z0-9]/gi,'_'),$:x=>nodes[x]??={value:'',dataset:{},classList:{remove(){},toggle(){},add(){}},selectedOptions:[{dataset:{open:'1'}}],querySelectorAll:()=>[],scrollIntoView(){}},loadKpmPhoto(){},queueCommitmentPhoto(){},status:(id,m)=>ui.message=m,refreshStats(){},loadKpmDirectory(){},loadCommitOverview(){},
 rpc:async(fn,x)=>{
