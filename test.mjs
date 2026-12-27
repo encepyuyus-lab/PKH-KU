@@ -21,6 +21,10 @@ const sync=async(opts,key='b')=>(await db.query("select drive_sinkron(repeat($1,
 await db.exec("savepoint denied");
 await assert.rejects(sync({pasang:'a'.repeat(72)}),{code:'42501'});
 await db.exec("rollback to denied;set role authenticated");
+// A normal authenticated account must not impersonate a Drive connector by supplying forged client metadata.
+await db.exec(`reset role;update auth.users set raw_app_meta_data=jsonb_build_object('drive',false,'pemilik',id) where id='${id(2)}';set role authenticated;savepoint spoofed;set test.uid='${id(2)}'`);
+await assert.rejects(sync({pasang:'a'.repeat(72)}),/Perangkat tidak terdaftar/);
+await db.exec("rollback to spoofed");
 await sync({pasang:'a'.repeat(72)});
 await db.exec(`reset role;insert into pkh_private.rincian(kid,info,foto) select id,'{}','data:image/jpeg;base64,/9j/AA==' from public.kpm;set role authenticated;`);
 const job=await sync({});
@@ -179,6 +183,36 @@ await login(4);
 await assert.rejects(action("daftar", {}, 2));
 await assert.rejects(action("periode", { buka: true }));
 const foto = "data:image/jpeg;base64,/9j/AA==";
+const componentNames = {
+  "Lansia Suami": "Budi",
+  "Lansia Istri": "Sari",
+  "Balita ke-1": "Ayu",
+  "Balita ke-2": "Rani",
+};
+await action("kpm", {
+  kid,
+  foto,
+  data: {
+    nama: "K1",
+    nik: "3205274100000001",
+    bantuan: "PKH",
+    desa: "Uji",
+    kampung: "Uji",
+    rt: "001",
+    rw: "001",
+    kohor: "2026",
+    detail: JSON.stringify({ Lansia: 2, Balita: 2 }),
+    nama_komponen: componentNames,
+    komponen: "Lansia, Balita",
+  },
+});
+const savedMember = await action("anggota");
+assert.equal(
+  savedMember[kid].komponen,
+  "Lansia Suami, Lansia Istri, Balita ke-1, Balita ke-2",
+);
+assert.equal(savedMember[kid].komponen_dasar, "Lansia, Balita");
+assert.deepEqual(savedMember[kid].nama_komponen, componentNames);
 const input = {
   kid,
   foto,
@@ -187,6 +221,55 @@ const input = {
 };
 await action("kirim", input);
 await assert.rejects(action("kirim", input));
+await db.query("select public.komitmen_produksi($1,$2,$3,$4::jsonb)", [
+  id(1),
+  kid,
+  "2026-12",
+  JSON.stringify([
+    { bagian: "Lansia Suami", nama_anggota: "Budi", hasil: "Memenuhi", catatan: "Uji suami", foto },
+    { bagian: "Lansia Istri", nama_anggota: "Sari", hasil: "Memenuhi", catatan: "Uji istri", foto },
+    { bagian: "Balita ke-1", nama_anggota: "Ayu", hasil: "Memenuhi", catatan: "Uji balita 1", foto },
+    { bagian: "Balita ke-2", nama_anggota: "Rani", hasil: "Memenuhi", catatan: "Uji balita 2", foto },
+  ]),
+]);
+const pairedReports = (await action("daftar")).rows.filter((r) =>
+  ["Lansia Suami", "Lansia Istri", "Balita ke-1", "Balita ke-2"].includes(r.bagian),
+);
+assert.equal(pairedReports.length, 4);
+assert.deepEqual(
+  pairedReports.map((r) => r.data.nama_anggota).sort(),
+  ["Ayu", "Budi", "Rani", "Sari"],
+);
+const pairedDirectory = (
+  await db.query("select public.direktori('2026-12','2026-12') d")
+).rows[0].d;
+assert.equal(pairedDirectory[kid].komit, true);
+
+// Simulasikan baris KPM lama sebelum migrasi: kategori masih berbentuk gabungan.
+// Jalankan kembali migrasi agar proses backfill diuji tanpa menyentuh database produksi.
+await db.exec("reset role");
+await db.query(
+  "update pkh_private.rincian set info=info||jsonb_build_object('komponen',$2::text) where kid=$1",
+  [kid, "Lansia, Balita"],
+);
+await db.exec(readFileSync("supabase/migrations/20261227124849_komponen_individu.sql", "utf8"));
+await login(4);
+const backfilledMember = (await action("anggota"))[kid];
+assert.equal(
+  backfilledMember.komponen,
+  "Lansia Suami, Lansia Istri, Balita ke-1, Balita ke-2",
+);
+assert.equal(backfilledMember.komponen_dasar, "Lansia, Balita");
+assert.deepEqual(backfilledMember.nama_komponen, componentNames);
+const retainedReports = (await action("daftar")).rows.filter((r) =>
+  ["Lansia Suami", "Lansia Istri", "Balita ke-1", "Balita ke-2"].includes(r.bagian),
+);
+assert.equal(retainedReports.length, 4);
+assert.deepEqual(
+  retainedReports.map((r) => r.data.nama_anggota).sort(),
+  ["Ayu", "Budi", "Rani", "Sari"],
+);
+
 await action("kirim", {
   kid,
   foto,
@@ -276,7 +359,7 @@ await assert.rejects(
   { code: "42501" },
 );
 await login(4);
-let report = (await action("daftar")).rows[0];
+let report = (await action("daftar")).rows.find((r) => r.bagian === "Non-Komponen");
 assert.equal(await action("foto", { id: report.id }), foto);
 const review = { id: report.id, versi: 1, status: "Koreksi", pesan: "Cek" };
 await assert.rejects(action("tinjau", review));

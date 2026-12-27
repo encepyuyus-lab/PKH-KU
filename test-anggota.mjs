@@ -6,13 +6,16 @@ for(const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g))new vm.Script(m[1]
 const parts=['Lansia Suami','Lansia Istri','Balita ke-1','Balita ke-2','SD'],period='2026-10',records=[],nodes={};
 const ui={window:{},token:'t',commitSelectedPeriod:period,esc:String,key:c=>c.replace(/[^a-z0-9]/gi,'_'),$:x=>nodes[x]??={value:'',dataset:{},classList:{remove(){},toggle(){},add(){}},selectedOptions:[{dataset:{open:'1'}}],querySelectorAll:()=>[],scrollIntoView(){}},loadKpmPhoto(){},queueCommitmentPhoto(){},status:(id,m)=>ui.message=m,refreshStats(){},loadKpmDirectory(){},loadCommitOverview(){},
 rpc:async(fn,x)=>{
- if(fn==='direktori')return {k:{komponen:'Lansia, Balita, SD',bagian_wajib:parts,komit:records.length===5}};
+ if(fn==='direktori')return {k:{komponen:parts.join(', '),komit:records.length===5}};
  if(fn==='layanan')return {kalender:{[period]:true},daftar:{rows:records},anggota:{k:{detail:'{"Lansia":2,"Balita":2,"SD":1}'}}}[x.aksi];
  if(fn==='komitmen_produksi'){for(const i of x.items)records.push({kid:'k',id:records.length+1,bagian:i.bagian,data:i,foto:true});return true}
  if(fn==='info_bukti')return {};
  throw Error(fn)
 }};
-vm.runInNewContext('let drive;'+js.slice(js.indexOf('const now =')).replaceAll('export function','function')+";ctx={members:[{kpmId:'k'}],groups:[{groupId:'g'}]};",ui);
+const source=js.slice(js.indexOf('const now ='))
+ .replaceAll('export function','function')
+ .replace('import.meta.env.VITE_PREVIEW_READONLY === "1"','false');
+vm.runInNewContext('let drive;'+source+";ctx={members:[{kpmId:'k',groupId:'g'}],groups:[{groupId:'g'}]};",ui);
 ui.callServer=ui.window.pkh;
 vm.runInNewContext(html.slice(html.indexOf('const pairRoles='),html.indexOf('async function migrateGroupFoldersUi')),ui);
 async function load(){
