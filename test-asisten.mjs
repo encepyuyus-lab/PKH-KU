@@ -19,10 +19,12 @@ assert.ok(reports[0].src);
 await assert.rejects(call('evidenceMonth','b','2026-11'));
 await assert.rejects(call('evidenceMonth','a','2026-14'));
 session.owner=false;await assert.rejects(call('evidenceMonth','a','2026-10'));session.owner=true;
-const els={};
+const els={},documentNodes={},hostNodes=[];
 class El {
  constructor(tag){this.tag=tag;this.children=[];this.value=''}
- before(x){els.host=x}
+ set id(value){this._id=value;documentNodes[value]=this}
+ get id(){return this._id}
+ before(x){hostNodes.push(x);els.host=x}
  attachShadow(){return this}
  getElementById(id){return els[id]??=new El(id)}
  querySelector(id){return this.getElementById(id)}
@@ -30,13 +32,21 @@ class El {
  setAttribute(){}
  set src(v){this.onload()}
  replaceChildren(){this.children=[]}
- remove(){this.removed=true}
+ remove(){this.removed=true;if(this._id&&documentNodes[this._id]===this)delete documentNodes[this._id]}
  showModal(){}
  close(){this.onclose?.()}
 }
-global.document={getElementById:()=>new El(),createElement:t=>new El(t)};
+global.document={
+ getElementById(id){
+  if(id==='dashboardCommitProgress')return documentNodes[id]??=new El(id);
+  return documentNodes[id]??null;
+ },
+ createElement:t=>new El(t)
+};
 mountEvidence(false,call,'2026-12-27');assert.ok(!els.host);
 const wait=ms=>new Promise(done=>setTimeout(done,ms));
+const disposeFirst=mountEvidence(true,async()=>[], '2026-12-27');
+const firstHost=hostNodes.at(-1);
 const dispose=mountEvidence(true,async(fn,k,p)=>{
  if(fn==='getKpmDirectory')return [...await call(fn,{}),{kpmId:'b',name:'Other'}];
  if(k==='a'){await wait(35);return call(fn,k,p)}
@@ -65,5 +75,10 @@ check.checked=true;check.onchange();
 assert.equal(find(els.cards,'button')[0].textContent,'Salin catatan');
 els.period.value='2027-0';els.period.onchange();await wait(60);
 assert.equal(els.cards.children[0].children[0].textContent,'Januari 2027');
-dispose();assert.ok(els.host.removed);assert.equal(els.list.children.length,0);
+const secondHost=hostNodes.at(-1);
+assert.notEqual(firstHost,secondHost);
+assert.ok(firstHost.removed,'the previous launcher host must be removed');
+assert.equal(hostNodes.filter(x=>!x.removed).length,1,'only one Asisten Eviden launcher may remain');
+dispose();assert.ok(secondHost.removed);assert.equal(els.list.children.length,0);
+disposeFirst();assert.equal(hostNodes.filter(x=>!x.removed).length,0);
 console.log('OK');
