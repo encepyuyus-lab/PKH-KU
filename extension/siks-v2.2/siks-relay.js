@@ -1,7 +1,7 @@
 (()=>{"use strict";
 const api=globalThis.PKHSiksTarget21,form=globalThis.PKHFormV22;
 if(!api||!form||globalThis.__PKH_SIKS_RELAY_V22__)return;globalThis.__PKH_SIKS_RELAY_V22__=true;
-let ticket=null,candidate=null,selection=null,draftSel=null,rosterSession=null,lookupTask=null,armed=false,generation=0,notice=null,active=false,mainReady=false,lastStatus='Belum masuk halaman verifikasi komitmen',session=null,panel=null,scanTimer=null;
+let copyEpoch=0,ticket=null,candidate=null,selection=null,draftSel=null,rosterSession=null,lookupTask=null,armed=false,generation=0,notice=null,active=false,mainReady=false,lastStatus='Belum masuk halaman verifikasi komitmen',session=null,panel=null,scanTimer=null;
 function status(text){
  lastStatus=text;if(!api.onPage()||!document.body)return;
  if(!notice){notice=document.createElement('div');notice.dataset.pkhAssistBadge='2.2';notice.setAttribute('role','status');notice.setAttribute('aria-live','polite');Object.assign(notice.style,{position:'fixed',bottom:'10px',right:'10px',maxWidth:'min(520px, 92vw)',zIndex:'2147483647',padding:'7px 11px',borderRadius:'7px',background:'#075946',color:'#fff',font:'13px system-ui',boxShadow:'0 2px 8px #0003',pointerEvents:'none'});}
@@ -24,7 +24,7 @@ function scanRoster(){
    if(draftSel&&armed)status('Daftar komponen belum dapat dipastikan satu keluarga. Salin NIK pengurus lalu Aksi pada baris yang sama.');
    return;
  }
- if(rosterSession?.dialog===f.dialog)return;
+ if(rosterSession?.dialog===f.dialog&&rosterSession.rows.length===f.rows.length&&rosterSession.rows.every((r,i)=>r.name===f.rows[i].name&&r.component===f.rows[i].component&&(r.mask===f.rows[i].mask||api.matches(r.mask,f.rows[i].mask))))return;
  const draft=draftSel,rows=f.rows.map(rowPayload);
  const session={dialog:f.dialog,rows:f.rows,draft,ready:false,task:null};rosterSession=session;
  status('Merekam '+rows.length+' nama dan komponen yang terlihat…');
@@ -143,6 +143,7 @@ function scan(){
 }
 window.addEventListener('click',event=>{
  if(!event.isTrusted||!api.onPage())return;
+ copyEpoch++;
  // Inside the upload dialog, period detection and affirmative state are
  // handled by scan, including an already selected radio and keyboard input.
  const current=form.findForm();
@@ -157,13 +158,13 @@ window.addEventListener('click',event=>{
    const candidates=rosterSession.rows.filter(r=>r.row===hit.member.row&&r.name===hit.member.name&&r.component===hit.member.component);
    if(candidates.length!==1){status('Baris anggota berubah. Tutup dan buka Aksi kembali.');return;}
    const member=candidates[0];
-   ticket={kind:'member',mask:member.mask,member,roster:rosterSession,draft:draftSel,at:Date.now(),generation};
+   ticket={kind:'member',mask:member.mask,member,roster:rosterSession,draft:draftSel,at:Date.now(),generation,copyEpoch};
    const t=ticket;status('Menunggu salinan resmi NIK anggota…');
    setTimeout(()=>{if(ticket===t){ticket=null;status('NIK anggota belum diterima. Klik ikon Salin anggota.');}},2600);return;
  }
  if(hit.code==='roster-other'){queueScan();return;}
  if(hit.mask){
-  clearSelection();ticket={mask:hit.mask,row,at:Date.now(),generation};const t=ticket;
+  clearSelection();ticket={mask:hit.mask,row,at:Date.now(),generation,copyEpoch};const t=ticket;
   status('Menunggu salinan resmi NIK…');setTimeout(()=>{if(ticket===t){ticket=null;status('Salinan NIK belum diterima. Klik ikon salin NIK.');}},2600);return;
  }
  if(row){
@@ -181,11 +182,11 @@ window.addEventListener('message',async event=>{
  if(event.source!==window||event.origin!==location.origin||!api.onPage())return;
  const m=event.data,t=ticket;if(m?.channel!=='PKH-SIKS-BRIDGE-22')return;
  if(m.type==='main-ready-v22'&&!mainReady){mainReady=true;status('Aktif — klik ikon salin NIK.');queueScan();return;}
- if(!t||Date.now()-t.at>2500)return;
+ if(!t||t.copyEpoch!==copyEpoch||Date.now()-t.at>2500)return;
  if(m.type==='official-nik-copy'&&api.matches(t.mask,m.nik)){ticket=null;t.kind==='member'?void forwardMember(t,m.nik):forward(t,m.nik);return;}
  if(m.type!=='official-legacy-copy')return;
  ticket=null;
- try{const nik=(await navigator.clipboard.readText()).trim();if(generation===t.generation&&api.onPage()&&Date.now()-t.at<10000&&api.matches(t.mask,nik)){t.kind==='member'?void forwardMember(t,nik):forward(t,nik);}else status('Salinan tidak sesuai NIK yang diklik.');}
+ try{const nik=(await navigator.clipboard.readText()).trim();if(generation===t.generation&&t.copyEpoch===copyEpoch&&api.onPage()&&Date.now()-t.at<10000&&api.matches(t.mask,nik)){t.kind==='member'?void forwardMember(t,nik):forward(t,nik);}else status('Salinan tidak sesuai NIK yang diklik.');}
  catch{if(generation===t.generation)status('Izin papan klip diperlukan untuk salinan NIK resmi.');}
 });
 function routeCheck(){

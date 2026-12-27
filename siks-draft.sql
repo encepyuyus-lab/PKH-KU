@@ -34,7 +34,7 @@ declare
   pidku uuid;
   nik text:=data->>'nik';
   nama text;
-  tipe text;
+  tipe_baru text;
   mask_baru text;
   nik_a text;
   anggota jsonb;
@@ -65,7 +65,7 @@ begin
     where k.pid=pidku;
     return hasil;
   end if;
-  if aksi not in ('kpm','daftar','anggota') or nik is null or nik !~ '^[0-9]{16}$' then
+  if aksi is null or aksi not in ('kpm','daftar','anggota') or nik is null or nik !~ '^[0-9]{16}$' then
     raise exception 'NIK atau tindakan tidak valid' using errcode='22023'; end if;
   if aksi='kpm' then
     nama:=btrim(regexp_replace(coalesce(data->>'name',''),'[[:space:]]+',' ','g'));
@@ -81,26 +81,26 @@ begin
         raise exception 'Daftar belum terbaca' using errcode='22023'; end if;
       for anggota in select value from jsonb_array_elements(data->'items') loop
         nama:=btrim(regexp_replace(coalesce(anggota->>'name',''),'[[:space:]]+',' ','g'));
-        tipe:=btrim(regexp_replace(coalesce(anggota->>'component',''),'[[:space:]]+',' ','g'));
+        tipe_baru:=btrim(regexp_replace(coalesce(anggota->>'component',''),'[[:space:]]+',' ','g'));
         mask_baru:=anggota->>'mask';
         if length(nama) not between 1 and 120 or nama !~ '[[:alpha:]]' or nama ~ '[[:cntrl:]]' or
-          length(tipe) not between 1 and 80 or tipe !~ '[[:alpha:]]' or tipe ~ '[[:cntrl:]]' or
+          length(tipe_baru) not between 1 and 80 or tipe_baru !~ '[[:alpha:]]' or tipe_baru ~ '[[:cntrl:]]' or
           mask_baru is null or not (mask_baru ~ '^[0-9]{6,15}[*]{1,10}$' or mask_baru ~ '^[0-9]{16}$') then
           raise exception 'Baris komponen tidak lengkap' using errcode='22023'; end if;
         -- A fully visible NIK is still not a confirmed member copy. If a
         -- previous verified copy reveals it, keep the existing observed row.
         if mask_baru ~ '^[0-9]{16}$' and exists(select 1 from pkh_private.siks_draf_anggota a
-          where a.pid=pidku and a.nik_pengurus=nik and a.nama_norm=lower(nama) and a.tipe_norm=lower(tipe) and a.nik_anggota=mask_baru) then
+          where a.pid=pidku and a.nik_pengurus=nik and a.nama_norm=lower(nama) and a.tipe_norm=lower(tipe_baru) and a.nik_anggota=mask_baru) then
           continue;
         end if;
         insert into pkh_private.siks_draf_anggota(pid,nik_pengurus,nama_norm,tipe_norm,nama_anggota,tipe,mask)
-          values(pidku,nik,lower(nama),lower(tipe),nama,tipe,mask_baru)
+          values(pidku,nik,lower(nama),lower(tipe_baru),nama,tipe_baru,mask_baru)
         on conflict on constraint siks_draf_anggota_pkey do update set terakhir=now();
       end loop;
       update pkh_private.siks_draf_kpm k set daftar_dilihat=true,terakhir=now() where k.pid=pidku and k.nik_pengurus=nik;
     else
       nama:=btrim(regexp_replace(coalesce(data->>'name',''),'[[:space:]]+',' ','g'));
-      tipe:=btrim(regexp_replace(coalesce(data->>'component',''),'[[:space:]]+',' ','g'));
+      tipe_baru:=btrim(regexp_replace(coalesce(data->>'component',''),'[[:space:]]+',' ','g'));
       mask_baru:=data->>'mask'; nik_a:=data->>'memberNik';
       if nik_a is null or nik_a !~ '^[0-9]{16}$' or mask_baru is null or
         not (mask_baru=nik_a or (mask_baru ~ '^[0-9]{6,15}[*]{1,10}$' and nik_a like replace(mask_baru,'*','%'))) then
@@ -110,7 +110,7 @@ begin
       update pkh_private.siks_draf_anggota a set
         konflik=a.konflik or (a.nik_anggota is not null and a.nik_anggota<>nik_a),
         nik_anggota=coalesce(a.nik_anggota,nik_a), terakhir=now()
-      where a.pid=pidku and a.nik_pengurus=nik and a.nama_norm=lower(nama) and a.tipe_norm=lower(tipe)
+      where a.pid=pidku and a.nik_pengurus=nik and a.nama_norm=lower(nama) and a.tipe_norm=lower(tipe_baru)
         and (a.mask=mask_baru or (mask_baru=nik_a and a.nik_anggota=nik_a));
       if not found then raise exception 'Baris belum tercatat. Buka Daftar Komponen kembali.' using errcode='22023'; end if;
     end if;
