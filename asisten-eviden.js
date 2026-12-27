@@ -43,6 +43,7 @@ export function mountEvidence(owner, call, today, demo=false) {
     const el=document.createElement(tag);el.textContent=value;el.className=cls;parent.append(el);return el;
   };
   const months='Januari Februari Maret April Mei Juni Juli Agustus September Oktober November Desember'.split(' ');
+  const filePart=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'').slice(0,48).replace(/_+$/g,'')||'tanpa_nama';
   const year=Number(today.slice(0,4)), quarter=Math.floor((Number(today.slice(5,7))-1)/3);
   for(let y=year;y>=year-4;y--)for(let m=y===year?quarter*3:9;m>=0;m-=3)
     add($('period'),'option',months[m]+' – '+months[m+2]+' '+y).value=y+'-'+m;
@@ -69,13 +70,13 @@ export function mountEvidence(owner, call, today, demo=false) {
   function card(section,r,p){
     const a=add(section,'article');
     add(a,'strong',r.component+(r.personName?' · '+r.personName:''));
-    if(!r.personName)add(a,'small','Nama anggota belum tercatat. Periksa foto dan keluarga.','warn');
+    if(!r.personName)add(a,'small','Nama anggota belum tercatat pada laporan ini. Identitas Suami/Istri atau urutan Balita belum dapat dipastikan.','warn');
     add(a,'small',[r.status,r.result].filter(Boolean).join(' · '));
     let note=String(r.notes||'').trim();
     if(note)add(a,'p',note);
     const type=/^data:image\/(png|jpeg|webp);base64,/i.exec(r.src||'');
     if(!type){add(a,'p',r.hasPhoto?'Foto gagal dimuat. Coba muat ulang.':'Laporan tanpa foto.','warn');return;}
-    const img=add(a,'img');img.alt='Foto '+r.component+' '+p;
+    const img=add(a,'img');img.alt='Foto '+r.component+(r.personName?' '+r.personName:'')+' '+p;
     const actions=add(a,'div');
     img.onerror=()=>{actions.textContent='Foto tidak terbaca.';img.remove();};
     img.onload=()=>{
@@ -102,7 +103,7 @@ export function mountEvidence(owner, call, today, demo=false) {
       check.onchange=()=>{
         bar.replaceChildren();if(!check.checked)return;
         const link=add(bar,'a','Unduh foto','primary');link.href=r.src;
-        link.download='eviden_'+p.replace('-','')+'_'+r.component.replace(/[^a-z0-9]/gi,'_')+'.'+(type[1]==='jpeg'?'jpg':type[1]);
+        link.download='eviden_'+p.replace('-','')+'_'+filePart(r.component)+(r.personName?'_'+filePart(r.personName):'_tanpa_nama')+'.'+(type[1]==='jpeg'?'jpg':type[1]);
         if(note){
           const copy=add(bar,'button','Salin catatan');
           copy.onclick=async()=>{try{await navigator.clipboard.writeText(note);copy.textContent='Tersalin';}catch{copy.textContent='Salin teks di atas secara manual';}};
