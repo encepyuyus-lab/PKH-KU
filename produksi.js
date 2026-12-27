@@ -402,13 +402,30 @@ async function action(fn, token, d, arg, rp) {
       const period = periods.periods.some((p) => p.value === d)
         ? d
         : periods.currentPeriod;
-      const records = period ? await ledger("K", period) : [];
-      const detail = await service("anggota");
+      const [recordGroups, detailGroups] = await Promise.all([
+        period
+          ? Promise.all(groups.map((g) => ledger("K", period, g.groupId)))
+          : Promise.resolve(groups.map(() => [])),
+        Promise.all(groups.map((g) => service("anggota", {}, g.groupId))),
+      ]);
+      const records = recordGroups.flat();
+      const detailByGroup = new Map(
+        groups.map((g, i) => [g.groupId, detailGroups[i]]),
+      );
       const rows = (await directory({ period })).map((m) => {
-        const parts = m.bagian_wajib ?? m.components
+        const detail = detailByGroup.get(m.groupId)?.[m.kpmId] || {};
+        const componentDetails = JSON.parse(detail.detail || "{}");
+        const baseParts = m.bagian_wajib ?? m.components
           .split(",")
           .map((c) => c.trim())
           .filter((c) => c && c !== "Non-Komponen");
+        const parts = baseParts.flatMap((c) => {
+          if (c === "Lansia" && Number(componentDetails.Lansia) === 2)
+            return ["Lansia Suami", "Lansia Istri"];
+          if (c === "Balita" && Number(componentDetails.Balita) === 2)
+            return ["Balita ke-1", "Balita ke-2"];
+          return [c];
+        });
         const submittedReports = records.filter((r) => r.kpmId === m.kpmId);
         const submittedComponents = parts.filter((c) =>
           submittedReports.some((r) => r.component === c),
@@ -417,8 +434,8 @@ async function action(fn, token, d, arg, rp) {
           ...m,
           components: parts,
           componentsText: m.components,
-          componentDetails: JSON.parse(detail[m.kpmId]?.detail || "{}"),
-          componentNames: detail[m.kpmId]?.nama_komponen || {},
+          componentDetails,
+          componentNames: detail.nama_komponen || {},
           submittedReports,
           submittedComponents,
           expectedCount: parts.length,
@@ -444,9 +461,11 @@ async function action(fn, token, d, arg, rp) {
         },
       };
     }
-    case "saveCommitment":
+    case "saveCommitment": {
+      const member = members.find((m) => String(m.kpmId) === String(d.kpmId));
+      if (!member) throw Error("KPM tidak ditemukan pada kelompok pendamping.");
       await rpc("komitmen_produksi", {
-        grup: groups[0].groupId,
+        grup: member.groupId,
         kid: d.kpmId,
         periode: d.period,
         items: d.items.map((i) => ({
@@ -458,6 +477,7 @@ async function action(fn, token, d, arg, rp) {
         })),
       });
       return ok;
+    }
     case "getKetuaReportMessages":
       return messages(d);
     case "evidenceMonth": {
