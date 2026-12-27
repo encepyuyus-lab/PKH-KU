@@ -166,14 +166,14 @@ export function mountEvidence(owner, call, today, demo=false) {
       ' · NIK anggota '+r.completeMembers+'/'+r.members+(r.conflicts?' · konflik '+r.conflicts:'');
     void refreshDraft();
   }
-  $('draftToggle').addEventListener('click',()=>{
+  $('draftToggle').onclick=()=>{
     if(demo)return;
     draftRecording=!draftRecording;
     $('draftToggle').textContent=draftRecording?'Hentikan perekaman':'Mulai perekaman';
     $('draftStatus').textContent=draftRecording?'Aktif. Salin NIK pengurus di SIKS-NG.':'Perekaman berhenti. Draf tersimpan tetap ada.';
     void refreshDraft();
-  });
-  $('draftRefresh').addEventListener('click',refreshDraft);
+  };
+  $('draftRefresh').onclick=refreshDraft;
   if(demo)$('draftPanel').hidden=true;
   const stopFormProvider=demo?()=>{}:mountFormProvider(call,message=>{$('backgroundStatus').textContent=message;},mirrorEvent,{recording:()=>draftRecording,onDraft:draftFeedback});
   // Extension bridge: no storage, no background clipboard access; only a ready dialog.
