@@ -52,7 +52,7 @@ const window={pkh:async(fn)=>{
 }};
 const call=new Function('db','window',src.slice(src.indexOf('export async function read')).replaceAll('export ','').replace('import.meta.env.VITE_PREVIEW_READONLY === "1"','false')+'\nctx=arguments[2];return (fn,...a)=>action(fn,"session",...a)')(db,window,session);
 const edited=await call('getKpmForEdit','a');
-assert.deepEqual(edited.componentNames,{'Lansia Suami':'Budi','Lansia Istri':'Sari'});
+assert.deepEqual(edited.componentNames,{'Lansia Suami':'Budi','Lansia Istri':'Sari','Balita ke-1':'Ayu','Balita ke-2':'Rani'});
 const editedB=await call('getKpmForEdit','b');
 assert.deepEqual(editedB.componentNames,{'Balita ke-1':'Ayu','Balita ke-2':'Rani'});
 const reports=await call('evidenceMonth','a','2026-11');
