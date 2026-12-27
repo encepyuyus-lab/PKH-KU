@@ -5,14 +5,14 @@ import {mountEvidence} from './asisten-eviden.js';
 const src=readFileSync(new URL('./produksi.js',import.meta.url),'utf8');
 const groupRows={
  g:[
-  {kid:'a',id:'one',bagian:'Lansia Suami',data:{nama_anggota:'Budi'},foto:true},
-  {kid:'a',id:'two',bagian:'Lansia Istri',data:{nama_anggota:'Sari'},foto:true},
-  {kid:'a',id:'three',bagian:'Balita ke-1',data:{nama_anggota:'Ayu'},foto:true},
-  {kid:'a',id:'four',bagian:'Balita ke-2',data:{nama_anggota:'Rani'},foto:true},
+  {kid:'a',id:'one',bagian:'Lansia Suami',data:{nama_anggota:'Budi',hasil:'Memenuhi'},status:'Menunggu',foto:true},
+  {kid:'a',id:'two',bagian:'Lansia Istri',data:{nama_anggota:'Sari',hasil:'Memenuhi'},status:'Menunggu',foto:true},
+  {kid:'a',id:'three',bagian:'Balita ke-1',data:{nama_anggota:'Ayu',hasil:'Memenuhi'},status:'Menunggu',foto:true},
+  {kid:'a',id:'four',bagian:'Balita ke-2',data:{nama_anggota:'Rani',hasil:'Memenuhi'},status:'Menunggu',foto:true},
  ],
  h:[
-  {kid:'b',id:'five',bagian:'Balita ke-1',data:{nama_anggota:'Ayu'},foto:true},
-  {kid:'b',id:'six',bagian:'Balita ke-2',data:{nama_anggota:'Rani'},foto:true},
+  {kid:'b',id:'five',bagian:'Balita ke-1',data:{nama_anggota:'Ayu',hasil:'Memenuhi'},status:'Menunggu',foto:true},
+  {kid:'b',id:'six',bagian:'Balita ke-2',data:{nama_anggota:'Rani',hasil:'Memenuhi'},status:'Menunggu',foto:true},
  ],
 };
 const groupMembers={
@@ -107,7 +107,8 @@ class El {
  querySelector(id){return this.getElementById(id)}
  append(x){this.children=this.children.filter(y=>y!==x);this.children.push(x)}
  setAttribute(){}
- set src(v){this.onload()}
+ set src(v){this._src=v;this.onload()}
+ get src(){return this._src}
  replaceChildren(){this.children=[]}
  remove(){this.removed=true;if(this._id&&documentNodes[this._id]===this)delete documentNodes[this._id]}
  showModal(){this.open=true;}
@@ -259,6 +260,39 @@ assert.equal(els.siksStatus.textContent,'');
 const closedToken=bridgePosts.filter(x=>x.m.type==='pkh-ready').at(-1).m.token;
 requested=[];bridgeSend({type:'extension-nik',token:closedToken,nik:'0000000000000012',order:Date.now()*1000});
 assert.equal(requested.length,0);assert.equal(els.cards.children.length,0);
+// V2.1 form provider stays online even when the comparison dialog is closed.
+directoryOverride=null;
+const providerToken=bridgePosts.filter(x=>x.m.type==='provider-online').at(-1).m.token;
+const formSend=async(action,args={},id=randomUUID())=>{
+ for(const h of bridgeListeners)h({source:globalThis.window,origin:globalThis.window.location.origin,data:{channel:'PKH-FORM-EVIDENCE-2',type:'form-request',token:providerToken,id,action,...args}});
+ for(let i=0;i<100;i++){
+   const hit=bridgePosts.find(x=>x.m.type==='form-response'&&x.m.id===id);
+   if(hit)return hit.m.result;
+   await wait(5);
+ }
+ throw Error('No form response');
+};
+const closedSelection=await formSend('lookup',{nik:'0000000000000012'});
+assert.equal(closedSelection.ok,true);assert.match(els.launch.textContent,/Test A/);assert.equal(els.dialog.open,false);
+let draft=await formSend('prepare',{selectionId:closedSelection.selectionId,personName:'Budi',period:'2026-11',componentType:'LANSIA',allowChoices:true});
+assert.equal(draft.match,'exact');assert.equal(draft.photo,'data:image/png;base64,AA==');assert.equal(els.dialog.open,false,'background preparation must not open the modal');
+els.launch.onclick();await wait(75);
+assert.match(els.info.textContent,/Test A/);assert.equal(find(els.cards,'article').length,12);
+assert.equal(els.manual.open,false);
+// Copying a new NIK into the V2 provider changes the open panel directly.
+await formSend('lookup',{nik:'0000000000000034'});await wait(10);
+assert.match(els.info.textContent,/Test B/);assert.equal(find(els.cards,'article').length,0);
+const newSelection=await formSend('lookup',{nik:'0000000000000012'});await wait(70);
+assert.match(els.info.textContent,/Test A/);assert.equal(find(els.cards,'article').length,12);
+draft=await formSend('prepare',{selectionId:newSelection.selectionId,personName:'Budi',period:'2026-11',componentType:'LANSIA',allowChoices:true});
+await wait(70);
+assert.equal(draft.match,'exact');
+const focused=find(els.cards.children[1],'article').find(a=>a.className==='focus');
+assert.equal(find(focused,'img')[0].src,draft.photo,'same photo in form provider and preview');
+assert.match(els.siksStatus.textContent,/Formulir November 2026/);
+await formSend('lookup',{nik:'0000000000009999'});await wait(5);
+assert.equal(els.cards.children.length,0);assert.match(els.siksStatus.textContent,/tidak ditemukan/);
+els.close.onclick();
 const secondHost=hostNodes.at(-1);
 assert.notEqual(firstHost,secondHost);
 assert.ok(firstHost.removed,'the previous launcher host must be removed');
@@ -267,3 +301,4 @@ dispose();assert.ok(secondHost.removed);assert.equal(els.list.children.length,0)
 disposeFirst();assert.equal(hostNodes.filter(x=>!x.removed).length,0);
 assert.equal(bridgeListeners.size,0);
 console.log('OK • Asisten, panggil SIKS-NG, pencocokan NIK, duplikasi, clipboard, mode satu klik, origin, token, urutan dan penutupan');
+
