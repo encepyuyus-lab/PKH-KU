@@ -71,6 +71,7 @@ function setup({ existing = [], ackSequence = [true] } = {}) {
     Error,
     LockService: { getUserLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
     PropertiesService: { getUserProperties: () => props },
+    Session: { getEffectiveUser: () => ({ getEmail: () => "owner@example.invalid" }) },
     DriveApp: { getFolderById: folderId => {
       if (folderId === "root-folder") return root;
       throw new Error("Unknown folder " + folderId);
