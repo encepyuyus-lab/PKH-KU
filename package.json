@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node test-exif.mjs && node test.mjs",
+    "test": "node test-exif.mjs && node test.mjs && node test-anggota.mjs && node test-dashboard-komitmen.mjs && node test-asisten.mjs && node test-drive-sync.mjs",
     "build": "tsc --noEmit && vite build",
     "dev": "vite",
     "deploy": "cf deploy dist"

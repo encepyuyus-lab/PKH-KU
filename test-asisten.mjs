@@ -1,0 +1,173 @@
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+import {mountEvidence} from './asisten-eviden.js';
+const src=readFileSync(new URL('./produksi.js',import.meta.url),'utf8');
+const groupRows={
+ g:[
+  {kid:'a',id:'one',bagian:'Lansia Suami',data:{nama_anggota:'Budi'},foto:true},
+  {kid:'a',id:'two',bagian:'Lansia Istri',data:{nama_anggota:'Sari'},foto:true},
+  {kid:'a',id:'three',bagian:'Balita ke-1',data:{nama_anggota:'Ayu'},foto:true},
+  {kid:'a',id:'four',bagian:'Balita ke-2',data:{nama_anggota:'Rani'},foto:true},
+ ],
+ h:[
+  {kid:'b',id:'five',bagian:'Balita ke-1',data:{nama_anggota:'Ayu'},foto:true},
+  {kid:'b',id:'six',bagian:'Balita ke-2',data:{nama_anggota:'Rani'},foto:true},
+ ],
+};
+const groupMembers={
+ g:{a:{detail:'{"Lansia":2,"Balita":2}',nama_komponen:{'Lansia Suami':'Budi','Lansia Istri':'Sari','Balita ke-1':'Ayu','Balita ke-2':'Rani'}}},
+ h:{b:{detail:'{"Balita":2}',nama_komponen:{'Balita ke-1':'Ayu','Balita ke-2':'Rani'}}},
+};
+const meta={
+ a:{nik:'0012',komponen:'Lansia, Balita',komit:false},
+ b:{nik:'0034',komponen:'Balita',komit:false},
+};
+const rpcCalls=[];
+let savedCommitment;
+const db={rpc:async(name,params)=>{
+ rpcCalls.push({name,params});
+ if(name==='direktori')return {data:meta};
+ if(name==='layanan'){
+  if(params.aksi==='anggota')return {data:groupMembers[params.grup_id]||{}};
+  if(params.aksi==='daftar')return {data:{rows:groupRows[params.grup_id]||[]}};
+  if(params.aksi==='kalender')return {data:{'2026-11':true}};
+  return {data:{}};
+ }
+ if(name==='info_bukti')return {data:{}};
+ if(name==='bukti_laporan')return {data:Object.fromEntries(params.daftar.map(id=>[id,{komitmen:'data:image/png;base64,AA=='}]))};
+ if(name==='komitmen_produksi'){savedCommitment=params;return {data:true};}
+ throw Error('RPC tidak dikenal: '+name);
+}};
+const session={
+ owner:true,
+ members:[
+  {kpmId:'a',groupId:'g',name:'Test A',groupName:'Group A'},
+  {kpmId:'b',groupId:'h',name:'Test B',groupName:'Group B'},
+ ],
+ groups:[{groupId:'g',groupName:'Group A'},{groupId:'h',groupName:'Group B'}],
+};
+const window={pkh:async(fn)=>{
+ if(fn==='getCommitmentPeriods')return {periods:[{value:'2026-11'}],currentPeriod:'2026-11'};
+ throw Error('window.pkh tidak dikenal: '+fn);
+}};
+const call=new Function('db','window',src.slice(src.indexOf('export async function read')).replaceAll('export ','').replace('import.meta.env.VITE_PREVIEW_READONLY === "1"','false')+'\nctx=arguments[2];return (fn,...a)=>action(fn,"session",...a)')(db,window,session);
+const edited=await call('getKpmForEdit','a');
+assert.deepEqual(edited.componentNames,{'Lansia Suami':'Budi','Lansia Istri':'Sari','Balita ke-1':'Ayu','Balita ke-2':'Rani'});
+const editedB=await call('getKpmForEdit','b');
+assert.deepEqual(editedB.componentNames,{'Balita ke-1':'Ayu','Balita ke-2':'Rani'});
+const reports=await call('evidenceMonth','a','2026-11');
+assert.equal(reports.length,4);
+assert.deepEqual(reports.map(r=>r.personName),['Budi','Sari','Ayu','Rani']);
+assert.deepEqual(reports.map(r=>r.component),['Lansia Suami','Lansia Istri','Balita ke-1','Balita ke-2']);
+assert(reports.every(r=>r.src));
+const reportsB=await call('evidenceMonth','b','2026-11');
+assert.equal(reportsB.length,2);
+assert.deepEqual(reportsB.map(r=>r.personName),['Ayu','Rani']);
+assert(reportsB.every(r=>r.src));
+await assert.rejects(call('evidenceMonth','unknown','2026-11'));
+await assert.rejects(call('evidenceMonth','a','2026-14'));
+const overview=await call('getKetuaCommitmentPageData','2026-11');
+assert.equal(overview.overview.rows.length,2);
+const rowA=overview.overview.rows.find(x=>x.kpmId==='a');
+const rowB=overview.overview.rows.find(x=>x.kpmId==='b');
+assert.deepEqual(rowA.components,['Lansia Suami','Lansia Istri','Balita ke-1','Balita ke-2']);
+assert.deepEqual(rowB.components,['Balita ke-1','Balita ke-2']);
+assert.deepEqual(rowA.componentNames,groupMembers.g.a.nama_komponen);
+assert.deepEqual(rowB.componentNames,groupMembers.h.b.nama_komponen);
+assert.equal(rowA.submittedCount,4);
+assert.equal(rowB.submittedCount,2);
+await call('saveCommitment',{kpmId:'a',period:'2026-11',items:[
+ {component:'Lansia Suami',personName:'Budi',result:'Memenuhi',notes:'',photo:{mime:'image/png',base64:'AA=='}},
+ {component:'Lansia Istri',personName:'Sari',result:'Memenuhi',notes:'',photo:{mime:'image/png',base64:'AA=='}},
+ {component:'Balita ke-1',personName:'Ayu',result:'Memenuhi',notes:'',photo:{mime:'image/png',base64:'AA=='}},
+ {component:'Balita ke-2',personName:'Rani',result:'Memenuhi',notes:'',photo:{mime:'image/png',base64:'AA=='}},
+]});
+assert.equal(savedCommitment.grup,'g');
+assert.equal(savedCommitment.kid,'a');
+assert.deepEqual(savedCommitment.items.map(x=>x.bagian),['Lansia Suami','Lansia Istri','Balita ke-1','Balita ke-2']);
+assert.deepEqual(savedCommitment.items.map(x=>x.nama_anggota),['Budi','Sari','Ayu','Rani']);
+await call('saveCommitment',{kpmId:'b',period:'2026-11',items:[
+ {component:'Balita ke-1',personName:'Ayu',result:'Memenuhi',notes:'',photo:{mime:'image/png',base64:'AA=='}},
+ {component:'Balita ke-2',personName:'Rani',result:'Memenuhi',notes:'',photo:{mime:'image/png',base64:'AA=='}},
+]});
+assert.equal(savedCommitment.grup,'h');
+assert.equal(savedCommitment.kid,'b');
+assert.deepEqual(savedCommitment.items.map(x=>x.bagian),['Balita ke-1','Balita ke-2']);
+assert(rpcCalls.some(x=>x.name==='layanan'&&x.params.aksi==='anggota'&&x.params.grup_id==='h'));
+session.owner=false;await assert.rejects(call('evidenceMonth','a','2026-10'));session.owner=true;
+const els={},documentNodes={},hostNodes=[];
+class El {
+ constructor(tag){this.tag=tag;this.children=[];this.value=''}
+ set id(value){this._id=value;documentNodes[value]=this}
+ get id(){return this._id}
+ before(x){hostNodes.push(x);els.host=x}
+ attachShadow(){return this}
+ getElementById(id){return els[id]??=new El(id)}
+ querySelector(id){return this.getElementById(id)}
+ append(x){this.children=this.children.filter(y=>y!==x);this.children.push(x)}
+ setAttribute(){}
+ set src(v){this.onload()}
+ replaceChildren(){this.children=[]}
+ remove(){this.removed=true;if(this._id&&documentNodes[this._id]===this)delete documentNodes[this._id]}
+ showModal(){}
+ close(){this.onclose?.()}
+}
+global.document={
+ getElementById(id){
+  if(id==='dashboardCommitProgress')return documentNodes[id]??=new El(id);
+  return documentNodes[id]??null;
+ },
+ createElement:t=>new El(t)
+};
+mountEvidence(false,call,'2026-12-27');assert.ok(!els.host);
+const wait=ms=>new Promise(done=>setTimeout(done,ms));
+const disposeFirst=mountEvidence(true,async()=>[], '2026-12-27');
+const firstHost=hostNodes.at(-1);
+const dispose=mountEvidence(true,async(fn,k,p)=>{
+ if(fn==='getKpmDirectory')return call(fn,{});
+ if(k==='a'){await wait(35);return call(fn,k,p)}
+ if(p==='2026-11')throw Error();
+ return [];
+},'2026-12-27');
+els.period.value=els.period.children[0].value;
+els.launch.onclick();await wait(5);
+const find=(e,t)=>[...(e.tag===t?[e]:[]),...(e.children||[]).flatMap(c=>find(c,t))];
+els.list.children[0].onclick();await wait(2);els.list.children[1].onclick();await wait(60);
+assert.equal(find(els.cards,'article').length,0);
+assert.match(els.cards.children[1].children[1].textContent,/Gagal/);
+assert.match(els.cards.children[0].children[1].textContent,/Belum/);
+els.q.value='0012';els.q.oninput();assert.equal(els.list.children.length,1);
+els.list.children[0].onclick();await wait(60);
+assert.equal(find(els.cards,'article').length,12);
+assert.equal(find(els.cards,'a').length,0);
+let check=find(els.cards,'input')[0];check.checked=true;check.onchange();
+assert.equal(find(els.cards,'a')[0].download,'eviden_202610_lansia_suami_budi.png');
+const firstMonthCards=find(els.cards,'article').slice(0,4);
+const expectedFiles=[
+ 'eviden_202610_lansia_suami_budi.png',
+ 'eviden_202610_lansia_istri_sari.png',
+ 'eviden_202610_balita_ke_1_ayu.png',
+ 'eviden_202610_balita_ke_2_rani.png',
+];
+for(let i=1;i<firstMonthCards.length;i++){
+ const memberCheck=find(firstMonthCards[i],'input')[0];
+ memberCheck.checked=true;memberCheck.onchange();
+ assert.equal(find(firstMonthCards[i],'a')[0].download,expectedFiles[i]);
+}
+const pick=find(els.cards,'select')[0];
+assert.equal(pick.children.length,4);
+pick.value=pick.children[1].value;pick.onchange();
+assert.equal(check.checked,false);
+assert.equal(find(firstMonthCards[0],'a').length,0);
+assert.equal(find(els.cards,'a').length,3);
+check.checked=true;check.onchange();
+assert.equal(find(els.cards,'button')[0].textContent,'Salin catatan');
+els.period.value='2027-0';els.period.onchange();await wait(60);
+assert.equal(els.cards.children[0].children[0].textContent,'Januari 2027');
+const secondHost=hostNodes.at(-1);
+assert.notEqual(firstHost,secondHost);
+assert.ok(firstHost.removed,'the previous launcher host must be removed');
+assert.equal(hostNodes.filter(x=>!x.removed).length,1,'only one Asisten Eviden launcher may remain');
+dispose();assert.ok(secondHost.removed);assert.equal(els.list.children.length,0);
+disposeFirst();assert.equal(hostNodes.filter(x=>!x.removed).length,0);
+console.log('OK • Asisten, multi-kelompok, nama anggota, dan unduhan');

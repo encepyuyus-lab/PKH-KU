@@ -1,3 +1,5 @@
+import { mountEvidence } from './asisten-eviden.js';
+let removeEvidence;
 import {drivePanel} from "./drive.js";
 let drive;
 import "./riwayat.js";
@@ -42,6 +44,7 @@ export function image(x) {
     : null;
 }
 async function session(username) {
+  removeEvidence?.();
   const role = await rpc("dasbor_saya");
   if (role?.admin) {
     location.replace("/admin.html");
@@ -98,9 +101,16 @@ async function session(username) {
   drive?.stop();
   drive=drivePanel(db,owner);
   ctx = { groups, members, profile, owner };
+  const currentSession = ctx;
+  removeEvidence = mountEvidence(owner, (name,...args) => {
+    if (!owner || currentSession !== ctx) throw Error("Sesi berakhir");
+    return action(name,"session",...args);
+  },now());
   return { token: "session", profile };
 }
 window.pkh = async function (fn,...args) {
+  if (import.meta.env.VITE_PREVIEW_READONLY === "1" && !["login","validateSession","logout"].includes(fn) && !/^(get|list|scan|evidence|info)/.test(fn))
+    throw Error("Mode uji aman: tindakan perubahan data dinonaktifkan. Gunakan aplikasi produksi untuk menyimpan perubahan.");
   const write=/^(save|update|create|resubmit|koreksi|changeOwnPassword|setGroup)/.test(fn);
   if(write) await drive?.guard(fn);
   const result=await action(fn,...args);
@@ -138,6 +148,7 @@ async function action(fn, token, d, arg, rp) {
     return session(sessionStorage.getItem("username"));
   if (fn === "logout") {
     drive?.stop();
+    removeEvidence?.();
     ctx = null;
     sessionStorage.removeItem("username");
     await db.auth.signOut({ scope: "local" });
@@ -357,7 +368,7 @@ async function action(fn, token, d, arg, rp) {
     case "getKpmForEdit": {
       const k = (await directory()).find((m) => m.kpmId === d);
       const detail = (await service("anggota", {}, k.groupId))[d];
-      return { ...k, componentDetails: JSON.parse(detail?.detail || "{}") };
+      return { ...k, componentDetails: JSON.parse(detail?.detail || "{}"), componentNames: detail?.nama_komponen || {} };
     }
     case "saveKpm":
     case "updateKpm":
@@ -378,6 +389,7 @@ async function action(fn, token, d, arg, rp) {
             desa: d.desa,
             kohor: d.kohor,
             detail: JSON.stringify(d.componentDetails),
+            nama_komponen: d.componentNames || {},
             komponen:
               Object.keys(d.componentDetails).join(", ") || "Non-Komponen",
           },
@@ -390,29 +402,52 @@ async function action(fn, token, d, arg, rp) {
       const period = periods.periods.some((p) => p.value === d)
         ? d
         : periods.currentPeriod;
-      const records = period ? await ledger("K", period) : [];
-      const detail = await service("anggota");
+      const [recordGroups, detailGroups] = await Promise.all([
+        period
+          ? Promise.all(groups.map((g) => ledger("K", period, g.groupId)))
+          : Promise.resolve(groups.map(() => [])),
+        Promise.all(groups.map((g) => service("anggota", {}, g.groupId))),
+      ]);
+      const records = recordGroups.flat();
+      const detailByGroup = new Map(
+        groups.map((g, i) => [g.groupId, detailGroups[i]]),
+      );
       const rows = (await directory({ period })).map((m) => {
-        const parts = m.bagian_wajib ?? m.components
+        const detail = detailByGroup.get(m.groupId)?.[m.kpmId] || {};
+        const componentDetails = JSON.parse(detail.detail || "{}");
+        const baseParts = m.bagian_wajib ?? m.components
           .split(",")
           .map((c) => c.trim())
           .filter((c) => c && c !== "Non-Komponen");
+        const parts = baseParts.flatMap((c) => {
+          if (c === "Lansia" && Number(componentDetails.Lansia) === 2)
+            return ["Lansia Suami", "Lansia Istri"];
+          if (c === "Balita" && Number(componentDetails.Balita) === 2)
+            return ["Balita ke-1", "Balita ke-2"];
+          return [c];
+        });
         const submittedReports = records.filter((r) => r.kpmId === m.kpmId);
         const submittedComponents = parts.filter((c) =>
           submittedReports.some((r) => r.component === c),
+        );
+        const legacyReports = submittedReports.filter((r) =>
+          (r.component === "Lansia" && Number(componentDetails.Lansia) === 2) ||
+          (r.component === "Balita" && Number(componentDetails.Balita) === 2),
         );
         return {
           ...m,
           components: parts,
           componentsText: m.components,
-          componentDetails: JSON.parse(detail[m.kpmId]?.detail || "{}"),
+          componentDetails,
+          componentNames: detail.nama_komponen || {},
           submittedReports,
           submittedComponents,
+          legacyReports,
           expectedCount: parts.length,
           submittedCount: submittedComponents.length,
           status: m.komit
             ? "SUDAH"
-            : submittedComponents.length
+            : submittedComponents.length || legacyReports.length
               ? "BELUM LENGKAP"
               : "BELUM",
         };
@@ -431,9 +466,11 @@ async function action(fn, token, d, arg, rp) {
         },
       };
     }
-    case "saveCommitment":
+    case "saveCommitment": {
+      const member = members.find((m) => String(m.kpmId) === String(d.kpmId));
+      if (!member) throw Error("KPM tidak ditemukan pada kelompok pendamping.");
       await rpc("komitmen_produksi", {
-        grup: groups[0].groupId,
+        grup: member.groupId,
         kid: d.kpmId,
         periode: d.period,
         items: d.items.map((i) => ({
@@ -445,8 +482,21 @@ async function action(fn, token, d, arg, rp) {
         })),
       });
       return ok;
+    }
     case "getKetuaReportMessages":
       return messages(d);
+    case "evidenceMonth": {
+      const member = members.find(m => m.kpmId === d);
+      if (!owner || !member || !/^20\d\d-(0[1-9]|1[0-2])$/.test(arg))
+        throw Error("Periksa anggota dan periode");
+      const active = ctx;
+      const rows = (await ledger("K",arg,member.groupId)).filter(r =>
+        r.kpmId === d && /^(Lansia|Balita|Anak Usia Dini)\b/i.test(r.component));
+      if (ctx !== active) throw Error("Sesi berakhir");
+      const photos = await mediaFor(rows.filter(r=>r.hasPhoto).map(r=>r.reportId));
+      if (ctx !== active) throw Error("Sesi berakhir");
+      return rows.map(r=>({...r,src:photos[r.reportId]?.komitmen || ""}));
+    }
     case "getCommitmentPhotos": {
       const rows = await mediaFor(d);
       return {
@@ -691,3 +741,4 @@ async function action(fn, token, d, arg, rp) {
       throw Error("Fungsi ini belum terhubung di versi uji.");
   }
 };
+
