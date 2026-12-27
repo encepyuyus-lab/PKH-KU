@@ -5,14 +5,17 @@ const src=readFileSync(new URL('./produksi.js',import.meta.url),'utf8');
 const db={rpc:async(name,params)=>{
  const data={
   direktori:{a:{nik:'0012'}},
-  layanan:{rows:[{kid:'a',id:'one',bagian:'Lansia Suami',data:{nama_anggota:'Demo'}},{kid:'b',id:'two',bagian:'Balita',data:{}},{kid:'a',id:'three',bagian:'SD',data:{}}]},
+  layanan:{rows:[{kid:'a',id:'one',bagian:'Lansia Suami',data:{nama_anggota:'Demo'}},{kid:'b',id:'two',bagian:'Balita',data:{}},{kid:'a',id:'three',bagian:'SD',data:{}}],anggota:{a:{detail:'{"Lansia":2,"Balita":2}',nama_komponen:{'Lansia Suami':'Demo','Lansia Istri':'Demi','Balita ke-1':'Ayu','Balita ke-2':'Rani'}}}},
   info_bukti:{one:{k:true}},bukti_laporan:{one:{komitmen:'data:image/png;base64,AA=='}}
  };
  if(name==='bukti_laporan')assert.deepEqual(params.daftar,['one']);
- assert.ok(Object.hasOwn(data,name));return {data:data[name]};
+ assert.ok(Object.hasOwn(data,name));
+ return {data:name==='layanan'&&params.aksi==='anggota'?data.layanan.anggota:data[name]};
 }};
 const session={owner:true,members:[{kpmId:'a',groupId:'g',name:'Test',groupName:'Group'}],groups:[{groupId:'g'}]};
 const call=new Function('db','window',src.slice(src.indexOf('export async function read')).replaceAll('export ','').replace('import.meta.env.VITE_PREVIEW_READONLY === "1"','false')+'\nctx=arguments[2];return (fn,...a)=>action(fn,"session",...a)')(db,{},session);
+const edited=await call('getKpmForEdit','a');
+assert.deepEqual(edited.componentNames,{'Lansia Suami':'Demo','Lansia Istri':'Demi','Balita ke-1':'Ayu','Balita ke-2':'Rani'});
 const reports=await call('evidenceMonth','a','2026-11');
 assert.equal(reports.length,1);assert.equal(reports[0].personName,'Demo');
 assert.ok(reports[0].src);
@@ -65,7 +68,7 @@ els.list.children[0].onclick();await wait(60);
 assert.equal(find(els.cards,'article').length,3);
 assert.equal(find(els.cards,'a').length,0);
 let check=find(els.cards,'input')[0];check.checked=true;check.onchange();
-assert.equal(find(els.cards,'a')[0].download,'eviden_202610_Lansia_Suami.png');
+assert.equal(find(els.cards,'a')[0].download,'eviden_202610_lansia_suami_demo.png');
 const pick=find(els.cards,'select')[0];
 assert.equal(pick.children.length,4);
 pick.value=pick.children[1].value;pick.onchange();
