@@ -9,7 +9,7 @@ export function mountEvidence(owner, call, today, demo=false) {
   :host{display:block;margin-top:14px;font:15px/1.45 system-ui;color:#173e36}
   *{box-sizing:border-box}dialog{color:inherit;border:0;border-radius:18px;width:min(975px,96vw);max-height:92dvh;padding:0;background:#f5f8f6}
   dialog::backdrop{background:#0b2926aa}header,.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-  header{padding:14px 18px;background:#064f40;color:white;justify-content:space-between}
+  header{position:sticky;top:0;z-index:1;padding:14px 18px;background:#064f40;color:white;justify-content:space-between}
   main{padding:16px}button,input,select,a{font:inherit;border-radius:9px;padding:9px 12px;background:white;color:#075946;border:1px solid #c7dcd4;max-width:100%;min-width:0}
   a,button{font-weight:600;cursor:pointer;text-decoration:none}button:hover,a:hover{background:#e0f5e9}
   #launch,.primary{background:#006451;color:white}#launch{width:100%;display:flex;justify-content:space-between;padding:14px}
@@ -64,23 +64,41 @@ export function mountEvidence(owner, call, today, demo=false) {
     add(a,'strong',r.component+(r.personName?' · '+r.personName:''));
     if(!r.personName)add(a,'small','Nama anggota belum tercatat. Periksa foto dan keluarga.','warn');
     add(a,'small',[r.status,r.result].filter(Boolean).join(' · '));
-    if(r.notes)add(a,'p',r.notes);
+    let note=String(r.notes||'').trim();
+    if(note)add(a,'p',note);
     const type=/^data:image\/(png|jpeg|webp);base64,/i.exec(r.src||'');
     if(!type){add(a,'p',r.hasPhoto?'Foto gagal dimuat. Coba muat ulang.':'Laporan tanpa foto.','warn');return;}
     const img=add(a,'img');img.alt='Foto '+r.component+' '+p;
     const actions=add(a,'div');
     img.onerror=()=>{actions.textContent='Foto tidak terbaca.';img.remove();};
     img.onload=()=>{
-      const label=add(actions,'label'), check=add(label,'input');check.type='checkbox';
+      const confirm=add(actions,'div');
+      const label=add(confirm,'label'), check=add(label,'input');check.type='checkbox';
       label.append(' Anggota, kegiatan, dan bulan sudah sesuai');
-      const bar=add(actions,'div','','bar');
+      const bar=add(confirm,'div','','bar');
+      if(!note){
+        const prompt=add(actions,'small','Catatan kosong. Pilih sesuai kegiatan yang sudah diperiksa.');
+        const pick=add(actions,'select');
+        pick.setAttribute('aria-label','Contoh catatan '+r.component+' '+p);
+        add(pick,'option','Pilih catatan…').value='';
+        const templates=['Mendapatkan pelayanan kesehatan.'];
+        if(/^Lansia/i.test(r.component)) templates.push('Mendapatkan pelayanan Home Care.','Mengikuti kegiatan keagamaan.');
+        for(const t of templates)add(pick,'option',t).value=t;
+        const preview=add(actions,'p');
+        pick.onchange=()=>{
+          note=pick.value;preview.textContent=note;
+          prompt.textContent=note?'Draf sementara. Data PKH-KU tetap sama.':'Pilih kegiatan yang sudah diperiksa.';
+          check.checked=false;check.onchange();
+        };
+      }
+      actions.append(confirm);
       check.onchange=()=>{
         bar.replaceChildren();if(!check.checked)return;
         const link=add(bar,'a','Unduh foto','primary');link.href=r.src;
         link.download='eviden_'+p.replace('-','')+'_'+r.component.replace(/[^a-z0-9]/gi,'_')+'.'+(type[1]==='jpeg'?'jpg':type[1]);
-        if(r.notes){
+        if(note){
           const copy=add(bar,'button','Salin catatan');
-          copy.onclick=async()=>{try{await navigator.clipboard.writeText(r.notes);copy.textContent='Tersalin';}catch{copy.textContent='Salin teks di atas secara manual';}};
+          copy.onclick=async()=>{try{await navigator.clipboard.writeText(note);copy.textContent='Tersalin';}catch{copy.textContent='Salin teks di atas secara manual';}};
         }
       };
     };
