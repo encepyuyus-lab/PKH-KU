@@ -240,6 +240,34 @@ const pairedDirectory = (
   await db.query("select public.direktori('2026-12','2026-12') d")
 ).rows[0].d;
 assert.equal(pairedDirectory[kid].komit, true);
+
+// Simulasikan baris KPM lama sebelum migrasi: kategori masih berbentuk gabungan.
+// Jalankan kembali migrasi agar proses backfill diuji tanpa menyentuh database produksi.
+await db.exec("reset role");
+await db.exec("alter table pkh_private.rincian disable trigger normalisasi_slot_komponen");
+await db.query(
+  "update pkh_private.rincian set info=info||jsonb_build_object('komponen',$2) where kid=$1",
+  [kid, "Lansia, Balita"],
+);
+await db.exec("alter table pkh_private.rincian enable trigger normalisasi_slot_komponen");
+await db.exec(readFileSync("supabase/migrations/20261227113000_komponen_individu.sql", "utf8"));
+await login(4);
+const backfilledMember = (await action("anggota"))[kid];
+assert.equal(
+  backfilledMember.komponen,
+  "Lansia Suami, Lansia Istri, Balita ke-1, Balita ke-2",
+);
+assert.equal(backfilledMember.komponen_dasar, "Lansia, Balita");
+assert.deepEqual(backfilledMember.nama_komponen, componentNames);
+const retainedReports = (await action("daftar")).rows.filter((r) =>
+  ["Lansia Suami", "Lansia Istri", "Balita ke-1", "Balita ke-2"].includes(r.bagian),
+);
+assert.equal(retainedReports.length, 4);
+assert.deepEqual(
+  retainedReports.map((r) => r.data.nama_anggota).sort(),
+  ["Ayu", "Budi", "Rani", "Sari"],
+);
+
 await action("kirim", {
   kid,
   foto,
