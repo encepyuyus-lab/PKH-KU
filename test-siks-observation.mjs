@@ -11,7 +11,7 @@ await db.exec(`
  create table public.kpm(id uuid primary key,kelompok_id uuid,diarsipkan boolean default false);
  create table pkh_private.rincian(kid uuid primary key,info jsonb not null,foto text);
 `);
-await db.exec(readFileSync(new URL('./siks-observation.sql',import.meta.url),'utf8'));
+await db.exec(readFileSync(new URL('./supabase/migrations/20261227233440_siks_observasi_komponen.sql',import.meta.url),'utf8'));
 const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const nik='0000000000000001',nik2='0000000000000002';
 const info={nik,detail:JSON.stringify({Lansia:1,Balita:2,SD:1}),kampung:'Uji',nama_komponen:{}};
