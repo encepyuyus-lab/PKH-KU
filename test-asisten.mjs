@@ -2,6 +2,7 @@ import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {mountEvidence} from './asisten-eviden.js';
+import {evidencePolicy,evidenceSelection,evidencePreview} from './asisten-active.js';
 const src=readFileSync(new URL('./produksi.js',import.meta.url),'utf8');
 // Layout contract: the native modal must remain closed until showModal(),
 // and its focusable body (not the fixed header) owns vertical scrolling.
@@ -32,6 +33,7 @@ const meta={
  b:{nik:'0000000000000034',komponen:'Balita',komit:false},
 };
 const rpcCalls=[];
+const legacyPhotoMeta={};
 let savedCommitment;
 const observationsByKpm=new Map();
 let observationFailure=false;
@@ -44,7 +46,7 @@ const db={rpc:async(name,params)=>{
   if(params.aksi==='kalender')return {data:{'2026-11':true}};
   return {data:{}};
  }
- if(name==='info_bukti')return {data:{}};
+ if(name==='info_bukti')return {data:legacyPhotoMeta};
  if(name==='bukti_laporan')return {data:Object.fromEntries(params.daftar.map(id=>[id,{komitmen:'data:image/png;base64,AA=='}]))};
  if(name==='komponen_siks'){
   if(observationFailure)throw Error('observation unavailable');
@@ -70,7 +72,7 @@ const window={pkh:async(fn)=>{
  if(fn==='getCommitmentPeriods')return {periods:[{value:'2026-11'}],currentPeriod:'2026-11'};
  throw Error('window.pkh tidak dikenal: '+fn);
 }};
-const call=new Function('db','window',src.slice(src.indexOf('export async function read')).replaceAll('export ','').replace('import.meta.env.VITE_PREVIEW_READONLY === "1"','false')+'\nctx=arguments[2];return (fn,...a)=>action(fn,"session",...a)')(db,window,session);
+const call=new Function('db','window','mockContext','evidencePolicy','evidenceSelection','evidencePreview',src.slice(src.indexOf('export async function read')).replaceAll('export ','').replace('import.meta.env.VITE_PREVIEW_READONLY === "1"','false')+'\nctx=mockContext;return (fn,...a)=>action(fn,"session",...a)')(db,window,session,evidencePolicy,evidenceSelection,evidencePreview);
 const edited=await call('getKpmForEdit','a');
 assert.deepEqual(edited.componentNames,{'Lansia Suami':'Budi','Lansia Istri':'Sari','Balita ke-1':'Ayu','Balita ke-2':'Rani'});
 const editedB=await call('getKpmForEdit','b');
@@ -84,9 +86,52 @@ const reportsB=await call('evidenceMonth','b','2026-11');
 assert.equal(reportsB.length,2);
 assert.deepEqual(reportsB.map(r=>r.personName),['Ayu','Rani']);
 assert(reportsB.every(r=>r.src));
+// Read-only source-level regression: excluded photos must never be fetched.
+const normalRows=groupRows.g.slice();
+const imported=(id,hasil,name='')=>({kid:'a',id,bagian:'Lansia',data:{nama_anggota:name,hasil},status:'SUDAH KOMITMEN',versi:1,foto:false});
+const bad=Array.from({length:7},(_,i)=>imported('old-bad-'+i,'Tidak Memenuhi'));
+for(const r of bad)legacyPhotoMeta[r.id]={k:true};
+groupRows.g=bad.slice();
+const fetched=()=>rpcCalls.filter(x=>x.name==='bukti_laporan').flatMap(x=>x.params.daftar);
+let before=fetched().length;
+let incident=await call('evidenceMonth','a','2026-11',{mode:'prepare',componentType:'LANSIA',personName:'Anggota Uji'});
+assert.equal(incident.length,7);assert.equal(evidencePolicy(incident).blocked.length,7);
+assert.equal(fetched().length,before,'do not request any blocked imported photo');
+assert.equal(evidencePolicy(incident).candidates.length,0);
+const validLegacy=imported('old-valid','Memenuhi');
+legacyPhotoMeta[validLegacy.id]={k:true};
+groupRows.g.push(validLegacy);before=fetched().length;
+incident=await call('evidenceMonth','a','2026-11');
+assert.deepEqual(fetched().slice(before),['old-valid'],'only solitary eligible legacy photo for confirmation');
+assert.equal(evidencePolicy(incident).candidates.length,1);
+// Several valid unnamed imported photos: metadata only until actual review.
+const secondLegacy=imported('old-valid-2','Memenuhi');
+legacyPhotoMeta[secondLegacy.id]={k:true};
+groupRows.g.push(secondLegacy);before=fetched().length;
+incident=await call('evidenceMonth','a','2026-11');
+assert.equal(fetched().length,before,'multiple ambiguous legacy photos not downloaded on NIK lookup');
+assert.equal(incident.filter(v=>v.photoDeferred).length,2);
+assert.equal(evidencePreview(evidencePolicy(incident)).length,0);
+incident=await call('evidenceMonth','a','2026-11',{mode:'review',reportId:'old-valid'});
+assert.deepEqual(fetched().slice(before),['old-valid']);
+before=fetched().length;
+incident=await call('evidenceMonth','a','2026-11',{mode:'review',reportId:'old-bad-0'});
+assert.equal(fetched().length,before,'manual review cannot read blocked photo through assistant');
+// Explicitly identified current same-member slot supersedes old archive.
+const legacyNamed={...imported('legacy-named','Memenuhi','Budi'),bagian:'Lansia Suami'};
+legacyPhotoMeta[legacyNamed.id]={k:true};
+groupRows.g=[legacyNamed,normalRows[0]];
+before=fetched().length;
+incident=await call('evidenceMonth','a','2026-11');
+assert.deepEqual(fetched().slice(before),['one']);assert.equal(evidencePolicy(incident).archive.length,1);
+groupRows.g=[legacyNamed,{...normalRows[0],data:{nama_anggota:'Budi',hasil:'Tidak Memenuhi'}}];
+before=fetched().length;incident=await call('evidenceMonth','a','2026-11');
+assert.equal(fetched().length,before,'never substitute older eligible photo for current blocked revision');
+groupRows.g=normalRows;
+
 await assert.rejects(call('evidenceMonth','unknown','2026-11'));
 await assert.rejects(call('getSiksObservation',{kpmId:'unknown',nik:'0000000000000012'}));
-const previewCall=new Function('db','window',src.slice(src.indexOf('export async function read')).replaceAll('export ','').replace('import.meta.env.VITE_PREVIEW_READONLY === "1"','true')+'\nctx=arguments[2];return (fn,...a)=>action(fn,"session",...a)')(db,{...window},session);
+const previewCall=new Function('db','window','mockContext','evidencePolicy','evidenceSelection','evidencePreview',src.slice(src.indexOf('export async function read')).replaceAll('export ','').replace('import.meta.env.VITE_PREVIEW_READONLY === "1"','true')+'\nctx=mockContext;return (fn,...a)=>action(fn,"session",...a)')(db,{...window},session,evidencePolicy,evidenceSelection,evidencePreview);
 await assert.rejects(previewCall('recordSiksObservation',{kpmId:'a',nik:'0000000000000012',period:'2026-12',componentType:'LANSIA',personName:'Budi'}),/Mode uji aman/);
 
 await assert.rejects(call('recordSiksObservation',{kpmId:'a',nik:'0000000000000012',period:'2026-99',componentType:'LANSIA',personName:'Budi'}));
@@ -156,11 +201,11 @@ const wait=ms=>new Promise(done=>setTimeout(done,ms));
 const disposeFirst=mountEvidence(true,async()=>[], '2026-12-27');
 const firstHost=hostNodes.at(-1);
 let directoryOverride=null,requested=[];
-const dispose=mountEvidence(true,async(fn,k,p)=>{
+const dispose=mountEvidence(true,async(fn,k,p,rp)=>{
  if(fn==='getKpmDirectory')return directoryOverride??call(fn,{});
  if(fn==='getSiksObservation'||fn==='recordSiksObservation')return call(fn,k);
  requested.push({fn,k,p});
- if(k==='a'){await wait(35);return call(fn,k,p)}
+ if(k==='a'){await wait(35);return call(fn,k,p,rp)}
  if(p==='2026-11')throw Error();
  return [];
 },'2026-12-27');
@@ -334,6 +379,31 @@ assert.match(els.observedStatus.textContent,/belum tersimpan/);
 observationFailure=false;
 await formSend('lookup',{nik:'0000000000009999'});await wait(5);
 assert.equal(els.cards.children.length,0);assert.match(els.siksStatus.textContent,/tidak ditemukan/);
+// Actual rendered panel contract: failed imports give count only, not cards.
+groupRows.g=bad.slice();
+const incidentBefore=fetched().length;
+const incidentSelection=await formSend('lookup',{nik:'0000000000000012'});await wait(85);
+assert.equal(incidentSelection.ok,true);
+assert.equal(find(els.cards,'img').length,0);
+assert.equal(fetched().length,incidentBefore);
+assert.match(els.cards.children[1].children[1].textContent,/0 eviden aktif.*7 tidak digunakan/);
+assert(find(els.cards.children[1],'summary').some(e=>e.textContent==='Arsip / tidak digunakan (7)'));
+const incidentDraft=await formSend('prepare',{selectionId:incidentSelection.selectionId,personName:'Anggota Uji',period:'2026-11',componentType:'LANSIA',allowChoices:true});await wait(85);
+assert.equal(incidentDraft.code,'result');assert.equal(find(els.cards,'img').length,0);
+assert.equal(fetched().length,incidentBefore);
+// Ambiguous eligible imports show only a collapsed review list; a user's
+// explicit inspection loads that one eligible image, not all the others.
+groupRows.g=[validLegacy,secondLegacy];
+await formSend('lookup',{nik:'0000000000000012'});await wait(85);
+const month=els.cards.children[1];
+assert.equal(find(month,'img').length,0);
+assert(find(month,'summary').some(e=>e.textContent==='Perlu pemeriksaan (2)'));
+const reviewButton=find(month,'button').find(e=>e.textContent==='Lihat foto untuk pemeriksaan');
+assert(reviewButton);
+const reviewBefore=fetched().length;
+await reviewButton.onclick();await wait(5);
+assert.deepEqual(fetched().slice(reviewBefore),['old-valid']);assert.equal(find(month,'img').length,1);
+groupRows.g=normalRows;
 els.close.onclick();
 const secondHost=hostNodes.at(-1);
 assert.notEqual(firstHost,secondHost);
