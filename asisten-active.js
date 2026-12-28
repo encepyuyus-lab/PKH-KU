@@ -7,6 +7,14 @@ export const eligibleEvidence=r=>normEvidence(r.result)==='memenuhi'&&!/koreksi|
 export const evidencePhoto=r=>typeof r.src==='string'&&r.src.length<=12000000&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(r.src)?r.src:'';
 const scope=r=>JSON.stringify([r.kpmId??'',r.period??'',evidenceKind(r.component)]);
 const slot=r=>JSON.stringify([scope(r),normEvidence(r.component),normEvidence(r.personName)]);
+// The source timestamp is the original saved time, not the migration date.
+function originalTime(r){
+ const match=/^(\d{2})\/(\d{2})\/(20\d{2}) (\d{2}):(\d{2}):(\d{2})$/.exec(String(r.createdAt||''));
+ if(!match)return NaN;
+ const [,d,m,y,h,min,sec]=match.map(Number);
+ const t=Date.UTC(y,m-1,d,h,min,sec),date=new Date(t);
+ return date.getUTCFullYear()===y&&date.getUTCMonth()===m-1&&date.getUTCDate()===d&&date.getUTCHours()===h&&date.getUTCMinutes()===min&&date.getUTCSeconds()===sec?t:NaN;
+}
 const hasPhoto=(r,metadata)=>!!evidencePhoto(r)||(metadata||r.photoDeferred===true)&&r.hasPhoto===true;
 
 export function evidencePolicy(rows,{metadata=false}={}){
@@ -33,6 +41,24 @@ export function evidencePolicy(rows,{metadata=false}={}){
      for(const r of group)if(r!==current[0])archive.add(r);
    }
  }
+ // Legacy repeated submissions can be collapsed only with an exact scoped
+ // fingerprint (same cached photo and source metadata) and trustworthy order.
+ // Missing member identity remains missing, so this is never auto-assignment.
+ const duplicates=new Map(),repeatArchive=new Set(),repeatCounts=new Map();
+ for(const r of unique){
+   if(archive.has(r)||r.sourceKind!=='legacy'||!r.reportId||!evidenceKind(r.component)||!/^([0-9a-f]{64})$/.test(r.duplicateKey||'')||!Number.isFinite(originalTime(r)))continue;
+   const key=JSON.stringify([slot(r),r.duplicateKey,r.result,r.status,r.notes]);
+   if(!duplicates.has(key))duplicates.set(key,[]);
+   duplicates.get(key).push(r);
+ }
+ for(const group of duplicates.values()){
+   if(group.length<2)continue;
+   const latest=group.reduce((a,b)=>originalTime(b)>originalTime(a)?b:a);
+   // Equal latest times with indistinguishable photos/metadata are equivalent.
+   // No other record is discarded; all remain in the original archive.
+   for(const r of group)if(r!==latest){archive.add(r);repeatArchive.add(r);}
+   repeatCounts.set(latest,group.length);
+ }
  const retained=unique.filter(r=>!archive.has(r)),candidates=[],blocked=[],incomplete=[];
  for(const r of retained){
    const name=normEvidence(r.personName),kind=evidenceKind(r.component);
@@ -46,7 +72,7 @@ export function evidencePolicy(rows,{metadata=false}={}){
    candidates.push(r);
  }
  for(const r of archive)state.set(r,'archive');
- return {retained,candidates,archive:[...archive],blocked,incomplete,state};
+ return {retained,candidates,archive:[...archive],repeatArchive:[...repeatArchive],repeatCounts,blocked,incomplete,state};
 }
 
 // Scope to the actual selected person and component. If a named record is
@@ -64,14 +90,16 @@ export function evidenceSelection(policy,componentType,personName){
  return {records,options,match,scopeRows};
 }
 
-// Automatic panel previews only load active photographs. A sole unnamed
-// eligible report in its component type may be displayed FOR CONFIRMATION.
-// Multiple unassigned/ambiguous photos remain metadata until a deliberate
-// review or a form request for the actual member.
+// Display and eligibility are independent. A unique blocked report in a
+// slot is displayed as the latest report, but never offered for form upload.
+// Multiple distinct unidentified photos are available for explicit review.
 export function evidencePreview(policy){
  const out=policy.candidates.filter(r=>policy.state.get(r)==='active');
  for(const r of policy.candidates){
    if(policy.state.get(r)==='review'&&policy.candidates.filter(v=>scope(v)===scope(r)).length===1)out.push(r);
+ }
+ for(const r of [...policy.blocked,...policy.incomplete]){
+   if([...policy.blocked,...policy.incomplete].filter(v=>slot(v)===slot(r)).length===1)out.push(r);
  }
  return out;
 }
