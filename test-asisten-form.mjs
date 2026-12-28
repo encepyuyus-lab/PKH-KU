@@ -44,13 +44,39 @@ rows=[{...current,reportVersion:1,src:photo2},current];r=await provider.prepare(
 rows=[{...old,personName:''},{...current,personName:''}];assert.equal(evidencePolicy(rows).archive.length,0);r=await provider.prepare(choiceRequest);assert.equal(r.match,'choose','unnamed photos never auto-assigned');
 rows=[old,{...current,component:'Lansia Istri'}];assert.equal(evidencePolicy(rows).archive.length,0);assert.equal((await provider.prepare(choiceRequest)).match,'choose','distinct slots not collapsed');
 // Reproduce the observed legacy family: seven 'Tidak Memenuhi' rows must
-// not trigger the six-choice cap, or load or certify any photo.
+// not trigger the six-choice cap or send material to SIKS-NG.
 const rejected=Array.from({length:7},(_,i)=>({...row,reportId:'bad-'+i,sourceKind:'legacy',personName:'',result:'Tidak Memenuhi',src:'',hasPhoto:true}));
 rows=rejected;r=await provider.prepare(choiceRequest);assert.equal(r.code,'result');assert.match(r.message,/7 laporan/);
+assert.equal(r.photo,undefined);
 assert.equal(evidencePolicy(rows).blocked.length,7);assert.equal(evidencePolicy(rows).candidates.length,0);
 rows=[...rejected,{...row,reportId:'valid',sourceKind:'legacy',personName:'',src:photo2}];
 r=await provider.prepare(choiceRequest);assert.equal(r.match,'confirm');assert.equal(r.photo,photo2);
 assert.equal(evidencePreview(evidencePolicy(rows)).length,1);
+// Identical cached photo+metadata and original time: latest displayed even
+// when not eligible; nothing is sent to SIKS. Same file is never a member match.
+const repeated=rejected.map((v,i)=>({...v,component:'Lansia',src:photo,duplicateKey:'a'.repeat(64),createdAt:'13/11/2026 13:44:'+String(20+5*i)}));
+rows=repeated.slice().reverse();
+let policy=evidencePolicy(rows);
+assert.equal(policy.retained[0].reportId,'bad-6');
+assert.equal(policy.repeatArchive.length,6);
+assert.equal(policy.repeatCounts.get(policy.retained[0]),7);
+assert.equal(evidencePreview(policy)[0].src,photo);
+r=await provider.prepare(choiceRequest);assert.equal(r.code,'result');assert.equal(r.photo,undefined);
+rows=repeated.map(v=>({...v,result:'Memenuhi'}));
+r=await provider.prepare(choiceRequest);assert.equal(r.match,'confirm');assert.equal(r.photo,photo);
+assert.equal(evidencePolicy(rows).retained[0].reportId,'bad-6');
+// No collapsing if different photos, different identity/slot, or dates uncertain.
+rows=[repeated[0],{...repeated[1],duplicateKey:'b'.repeat(64),src:photo2}];
+assert.equal(evidencePolicy(rows).retained.length,2);
+assert.equal(evidencePreview(evidencePolicy(rows)).length,0);
+rows=[repeated[0],{...repeated[1],personName:'Anggota berbeda'}];
+assert.equal(evidencePolicy(rows).retained.length,2);
+rows=[repeated[0],{...repeated[1],component:'Lansia Istri'}];
+assert.equal(evidencePolicy(rows).retained.length,2);
+rows=[repeated[0],{...repeated[1],createdAt:'13/11/2026 13:44'}];
+assert.equal(evidencePolicy(rows).retained.length,2);
+rows=[repeated[0],{...repeated[1],result:'Memenuhi'}];
+assert.equal(evidencePolicy(rows).retained.length,2);
 // A named rejected present record must not fall back to another unnamed photo.
 rows=[{...current,result:'Tidak Memenuhi'},{...row,personName:'',src:photo2}];assert.equal((await provider.prepare(choiceRequest)).code,'result');
 // Deferred legacy choices are not automatically active or previewed.
