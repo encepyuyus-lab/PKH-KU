@@ -57,7 +57,7 @@ export function createFormLookup(call,{uuid=()=>crypto.randomUUID(),clock=()=>Da
    if(!options.length){
      const blocked=records.filter(r=>policy.state.get(r)==='blocked').length;
      const incomplete=records.filter(r=>policy.state.get(r)==='incomplete').length;
-     if(blocked===records.length)return fail('result','Tidak ada eviden aktif yang memenuhi syarat. '+blocked+' laporan Tidak Memenuhi atau masih dikoreksi; foto tidak digunakan.');
+     if(blocked===records.length)return fail('result','Laporan terakhir tersedia di PKH-KU. '+blocked+' laporan Tidak Memenuhi atau masih dikoreksi; foto hanya ditampilkan untuk pemeriksaan, tidak diisikan otomatis.');
      return fail('empty','Eviden aktif belum tersedia'+(incomplete?' — foto belum dapat digunakan.':'. Periksa laporan PKH-KU.'));
    }
    // Count only eligible photos, never blocked reports or superseded archives.
