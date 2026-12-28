@@ -1,4 +1,4 @@
-import {normEvidence as norm,evidenceKind as kind,evidencePolicy,eligibleEvidence,evidencePhoto} from './asisten-active.js';
+import {normEvidence as norm,evidenceKind as kind,evidencePolicy,evidenceSelection,evidencePhoto} from './asisten-active.js';
 // Read-only provider for the local SIKS-NG form extension; no server mutations.
 const CHANNEL='PKH-FORM-EVIDENCE-2';
 const validPeriod=v=>typeof v==='string'&&/^20\d\d-(0[1-9]|1[0-2])$/.test(v);
@@ -45,44 +45,41 @@ export function createFormLookup(call,{uuid=()=>crypto.randomUUID(),clock=()=>Da
    // This is the visible member of this form, not a complete roster. Record
    // independently of photo availability or confirmation, never in the SIKS reply.
    preview({type:'member-observed',kpmId:a.kpmId,nik:a.nik,period,personName:person,componentType:type});
-   const rows=await call('evidenceMonth',a.kpmId,period);
+   const rows=await call('evidenceMonth',a.kpmId,period,{mode:'prepare',personName:person,componentType:type});
    if(disposed||active!==a||rev!==revision||prep!==preparation||a.expires<clock())return fail('stale','KPM telah berubah.');
    if(rows.some(r=>r.kpmId!==a.kpmId||r.period!==period))return fail('scope','Laporan berada di luar konteks yang dipilih.');
    preview({type:'prepare-month',kpmId:a.kpmId,period,rows,personName:person,componentType:type});
-   const candidates=evidencePolicy(rows).candidates.filter(r=>kind(r.component)===type);
-   const exact=candidates.filter(r=>norm(r.personName)===norm(person));
-   const unknown=candidates.filter(r=>!norm(r.personName));
+   const policy=evidencePolicy(rows);
+   const selection=evidenceSelection(policy,type,person);
+   const {records,options,match}=selection;
    const base={ok:true,kpmName:a.name,requestedPerson:person,period};
+   if(!records.length)return fail('not-found','Tidak ada eviden anggota dan bulan yang cocok.');
+   if(!options.length){
+     const blocked=records.filter(r=>policy.state.get(r)==='blocked').length;
+     const incomplete=records.filter(r=>policy.state.get(r)==='incomplete').length;
+     if(blocked===records.length)return fail('result','Tidak ada eviden aktif yang memenuhi syarat. '+blocked+' laporan Tidak Memenuhi atau masih dikoreksi; foto tidak digunakan.');
+     return fail('empty','Eviden aktif belum tersedia'+(incomplete?' — foto belum dapat digunakan.':'. Periksa laporan PKH-KU.'));
+   }
+   // Count only eligible photos, never blocked reports or superseded archives.
+   if(options.length>6)return fail('ambiguous','Ada '+options.length+' foto memenuhi syarat yang belum dapat ditentukan satu eviden aktif. Periksa identitas dan pilih bukti yang benar di PKH-KU.');
    function material(record){
-     if(!eligibleEvidence(record))return null;
-     const note=typeof record.notes==='string'?record.notes.trim():'';
      const photo=evidencePhoto(record);
-     if(!note&&!photo)return null;
+     if(!photo)return null;
+     const note=typeof record.notes==='string'?record.notes.trim():'';
      return {personName:safeText(record.personName,120),component:safeText(record.component,80),note:note.length<=250?note:'',noteTooLong:note.length>250,photo};
    }
-   // A unique exact name retains the previous automatic behavior.
-   // Older archives without member names require explicit human selection;
-   // different named members are never presented as possible matches.
-   let selected,match;
-   if(exact.length===1){selected=exact[0];match='exact';}
-   else if(exact.length===0&&candidates.length===1&&unknown.length===1){selected=unknown[0];match='confirm';}
-   if(selected){
-     if(!eligibleEvidence(selected))return fail('result','Laporan PKH-KU tidak tercatat memenuhi atau masih dikoreksi.');
-     const evidence=material(selected);
-     if(!evidence)return fail('empty','Laporan ditemukan, tetapi catatan/foto belum dapat digunakan.');
+   if(match==='exact'||(match==='confirm'&&request.allowChoices===true)||(match==='confirm'&&selection.scopeRows.length===1)){
+     const evidence=material(options[0]);
+     if(!evidence)return fail('empty','Foto eviden belum dapat digunakan.');
      return {...base,match,...evidence};
    }
-   // Choice list is version-gated so the old extension still fails safe.
    if(request.allowChoices===true){
-     const possible=exact.length>1?exact:unknown;
-     if(!possible.length)return fail('not-found','Tidak ada eviden anggota dan bulan yang cocok.');
-     if(possible.length>6)return fail('ambiguous','Terlalu banyak laporan untuk dipilih. Periksa arsip PKH-KU.');
-     const choices=possible.map(material).filter(Boolean);
-     if(!choices.length)return fail('empty','Laporan ditemukan, tetapi tidak ada eviden yang dapat digunakan.');
+     const choices=options.map(material).filter(Boolean);
+     if(!choices.length)return fail('empty','Eviden ditemukan, tetapi foto belum dapat digunakan.');
      if(choices.reduce((n,c)=>n+c.photo.length,0)>24000000)return fail('too-large','Bukti terlalu besar untuk pilihan otomatis. Periksa arsip PKH-KU.');
-     return {...base,match:'choose',choices,totalCandidates:possible.length};
+     return {...base,match:'choose',choices,totalCandidates:options.length};
    }
-   return fail('ambiguous',exact.length>1||unknown.length?'Identitas atau jumlah laporan belum pasti. Pilih eviden secara manual.':'Tidak ada eviden anggota dan bulan yang cocok.');
+   return fail('ambiguous','Identitas atau laporan aktif belum pasti. Pilih bukti secara manual.');
  }
  async function capture(request){
    const a=draft,rev=revision;
