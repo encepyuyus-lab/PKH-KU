@@ -45,19 +45,33 @@ export function createFormLookup(call,{uuid=()=>crypto.randomUUID(),clock=()=>Da
    // This is the visible member of this form, not a complete roster. Record
    // independently of photo availability or confirmation, never in the SIKS reply.
    preview({type:'member-observed',kpmId:a.kpmId,nik:a.nik,period,personName:person,componentType:type});
-   const rows=await call('evidenceMonth',a.kpmId,period,{mode:'prepare',personName:person,componentType:type});
+   const sourceStatusAware=request.sourceStatusAware===true;
+   const rows=await call('evidenceMonth',a.kpmId,period,{mode:'prepare',personName:person,componentType:type,sourceStatusAware});
    if(disposed||active!==a||rev!==revision||prep!==preparation||a.expires<clock())return fail('stale','KPM telah berubah.');
    if(rows.some(r=>r.kpmId!==a.kpmId||r.period!==period))return fail('scope','Laporan berada di luar konteks yang dipilih.');
    preview({type:'prepare-month',kpmId:a.kpmId,period,rows,personName:person,componentType:type});
    const policy=evidencePolicy(rows);
-   const selection=evidenceSelection(policy,type,person);
-   const {records,options,match}=selection;
+   const selection=evidenceSelection(policy,type,person,{sourceStatusAware});
+   const {records,options}=selection;let {match}=selection;
+   let soleRosterMatch=false;
+   // A sole unnamed archived report may be bound only to the one complete,
+   // conflict-free recorded member of this same verified family/component.
+   if(match==='confirm'&&selection.scopeRows.length===1&&options.length===1){
+     try{
+       const snapshot=await call('getSiksReconciliation',{});
+       if(disposed||active!==a||rev!==revision||prep!==preparation||a.expires<clock())return fail('stale','KPM telah berubah.');
+       const families=snapshot?.families?.filter(f=>f.nik===a.nik&&f.kpmId===a.kpmId&&f.match==='matched')||[];
+       const f=families.length===1?families[0]:null;
+       const componentRows=f?.members?.filter(m=>kind(m.component)===type)||[];
+       if(f?.opened&&f.memberCount>0&&Array.isArray(f.members)&&f.members.length===f.memberCount&&f.completeMembers===f.memberCount&&f.conflicts===0&&componentRows.length===1&&validNik(componentRows[0].nik)&&componentRows[0].status==='LENGKAP'&&norm(componentRows[0].name)===norm(person)){match='exact';soleRosterMatch=true;}
+     }catch{if(disposed||active!==a||rev!==revision||prep!==preparation||a.expires<clock())return fail('stale','KPM telah berubah.');}
+   }
    const base={ok:true,kpmName:a.name,requestedPerson:person,period};
    if(!records.length)return fail('not-found','Tidak ada eviden anggota dan bulan yang cocok.');
    if(!options.length){
      const blocked=records.filter(r=>policy.state.get(r)==='blocked').length;
      const incomplete=records.filter(r=>policy.state.get(r)==='incomplete').length;
-     if(blocked===records.length)return fail('result','Laporan terakhir tersedia di PKH-KU. '+blocked+' laporan Tidak Memenuhi atau masih dikoreksi; foto hanya ditampilkan untuk pemeriksaan, tidak diisikan otomatis.');
+     if(blocked===records.length)return fail('result',sourceStatusAware?'Foto laporan tidak tersedia untuk pengisian atau laporan masih dikoreksi.':blocked+' laporan terakhir tidak memenuhi atau masih dikoreksi. Gunakan Asisten Eviden V2.2.6 untuk foto asli yang tersedia.');
      return fail('empty','Eviden aktif belum tersedia'+(incomplete?' — foto belum dapat digunakan.':'. Periksa laporan PKH-KU.'));
    }
    // Count only eligible photos, never blocked reports or superseded archives.
@@ -66,7 +80,7 @@ export function createFormLookup(call,{uuid=()=>crypto.randomUUID(),clock=()=>Da
      const photo=evidencePhoto(record);
      if(!photo)return null;
      const note=typeof record.notes==='string'?record.notes.trim():'';
-     return {personName:safeText(record.personName,120),component:safeText(record.component,80),note:note.length<=250?note:'',noteTooLong:note.length>250,photo};
+     return {personName:soleRosterMatch?person:safeText(record.personName,120),component:safeText(record.component,80),note:note.length<=250?note:'',noteTooLong:note.length>250,photo,...(sourceStatusAware?{sourceResult:norm(record.result)==='tidak memenuhi'?'Tidak Memenuhi':'Memenuhi'}:{})};
    }
    if(match==='exact'||(match==='confirm'&&request.allowChoices===true)||(match==='confirm'&&selection.scopeRows.length===1)){
      const evidence=material(options[0]);
