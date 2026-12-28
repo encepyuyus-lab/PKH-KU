@@ -1,3 +1,5 @@
+import {downloadRoster} from './siks-export.js';
+window.pkhDownloadRoster=downloadRoster;
 import { evidencePolicy, evidenceSelection, evidencePreview } from './asisten-active.js';
 import { mountEvidence } from './asisten-eviden.js';
 let removeEvidence;
@@ -380,8 +382,8 @@ async function action(fn, token, d, arg, rp) {
     case "deleteKpm": {
       if (owner) throw Error("Gunakan akun Ketua Kelompok.");
       if (fn === "deleteKpm") await service("hapus_kpm", { kid: d });
-      else
-        await service("kpm", {
+      else {
+        const registration={
           kid: d.kpmId,
           foto: image(d.photo),
           data: {
@@ -398,7 +400,12 @@ async function action(fn, token, d, arg, rp) {
             komponen:
               Object.keys(d.componentDetails).join(", ") || "Non-Komponen",
           },
-        });
+        };
+        if(d.assignedNik){
+          if(fn!=="saveKpm"||previewReadonly||d.kpmId||d.nik!==d.assignedNik)throw Error("Periksa KPM hasil distribusi.");
+          await rpc("rekonsiliasi_siks",{aksi:"register",data:{nik:d.assignedNik,registration}});
+        }else await service("kpm",registration);
+      }
       await session(profile.username);
       return ok;
     }
@@ -490,6 +497,18 @@ async function action(fn, token, d, arg, rp) {
     }
     case "getKetuaReportMessages":
       return messages(d);
+    case "getSiksReconciliation":
+    case "getSiksAssigned":
+    case "confirmSiksName":
+    case "assignSiksDistribution": {
+      const active=ctx,assignment=fn==="assignSiksDistribution",verifyName=fn==="confirmSiksName";
+      if(fn==="getSiksAssigned"?owner:!owner)throw Error("Akses ditolak");
+      if(assignment&&(previewReadonly||typeof d?.nik!=="string"||!/^[0-9]{16}$/.test(d.nik)||!groups.some(g=>g.groupId===d.groupId&&g.active)||d.confirmed!==true))throw Error("Periksa NIK, kelompok, dan konfirmasi.");
+      if(verifyName&&(previewReadonly||typeof d?.nik!=="string"||!/^[0-9]{16}$/.test(d.nik)||d.confirmed!==true))throw Error("Konfirmasi identitas diperlukan.");
+      const result=await rpc("rekonsiliasi_siks",{aksi:assignment?"assign":verifyName?"confirm_name":fn==="getSiksAssigned"?"ketua":"snapshot",data:assignment||verifyName?d:{}});
+      if(ctx!==active)throw Error("Sesi berakhir");
+      return result;
+    }
     case "recordSiksDraft":
     case "getSiksDraftSummary": {
       const recording=fn==="recordSiksDraft",active=ctx;
