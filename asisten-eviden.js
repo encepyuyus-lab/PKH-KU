@@ -17,10 +17,16 @@ export function mountEvidence(owner, call, today, demo=false) {
   root.innerHTML=`
   <style>
   :host{display:block;margin-top:14px;font:15px/1.45 system-ui;color:#173e36}
-  *{box-sizing:border-box}dialog{color:inherit;border:0;border-radius:18px;width:min(975px,96vw);max-height:92dvh;padding:0;background:#f5f8f6}
+  *{box-sizing:border-box}
+  /* Keep the modal inside the viewport; only its contents scroll. The modal
+     display rule must apply only when open, to preserve native dialog behavior. */
+  dialog{color:inherit;border:0;border-radius:18px;position:fixed;inset:0;margin:auto;width:min(975px,calc(100vw - 24px));max-width:calc(100vw - 24px);height:min(900px,calc(100vh - 24px));max-height:calc(100vh - 24px);height:min(900px,calc(100dvh - 24px));max-height:calc(100dvh - 24px);padding:0;background:#f5f8f6;overflow:hidden}
+  dialog[open]{display:flex;flex-direction:column}
   dialog::backdrop{background:#0b2926aa}header,.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-  header{position:sticky;top:0;z-index:1;padding:14px 18px;background:#064f40;color:white;justify-content:space-between}
-  main{padding:16px}button,input,select,a{font:inherit;border-radius:9px;padding:9px 12px;background:white;color:#075946;border:1px solid #c7dcd4;max-width:100%;min-width:0}
+  header{flex:0 0 auto;padding:14px 18px;background:#064f40;color:white;justify-content:space-between}
+  #evidenceBody{flex:1 1 auto;min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;scrollbar-gutter:stable;touch-action:pan-y pinch-zoom;padding:16px}
+  #evidenceBody:focus-visible{outline:2px solid #07805e;outline-offset:-2px}
+  button,input,select,a{font:inherit;border-radius:9px;padding:9px 12px;background:white;color:#075946;border:1px solid #c7dcd4;max-width:100%;min-width:0}
   a,button{font-weight:600;cursor:pointer;text-decoration:none}button:hover,a:hover{background:#e0f5e9}
   button:disabled{cursor:not-allowed;opacity:.6}#siksCall{margin-bottom:8px}#siksStatus:empty{display:none}
   #launch,.primary{background:#006451;color:white}#launch{width:100%;display:flex;justify-content:space-between;padding:14px}
@@ -34,12 +40,13 @@ export function mountEvidence(owner, call, today, demo=false) {
   .warn{color:#874700;background:#fff2d6;padding:8px;border-radius:8px}
   label{display:block;margin:10px 0}#info{font-weight:650;margin-bottom:12px}
   #backgroundStatus{color:#075946;font-weight:650;margin:0 0 8px}details{margin:6px 0}summary{color:#075946;cursor:pointer;font-weight:600}#siksStatus{margin:4px 0}#observedPanel{background:#e7f3ed;border-radius:8px;padding:7px 10px;margin:6px 0}#observedPanel[hidden]{display:none}.active{color:#086249;font-weight:650}.focus{outline:2px solid #07805e;outline-offset:-2px}
-  @media(max-width:700px){main{padding:10px}section{padding:8px}img{height:136px}#cards{gap:6px}}
-  @media(max-width:460px){#cards{grid-template-columns:1fr}}
+  /* In a split screen each monthly report gets the full available width. */
+  @media(max-width:820px){#cards{grid-template-columns:minmax(0,1fr);gap:8px}#evidenceBody{padding:12px}section{padding:10px}img{height:clamp(152px,35dvh,250px)}}
+  @media(max-width:460px),(max-height:420px){header{padding:8px 12px}#evidenceBody{padding:10px}section{padding:8px}}
   </style>
   <button id="launch">Asisten Eviden <span> Buka →</span></button>
   <dialog aria-label="Asisten Eviden"><header><b>Asisten Eviden · Pendamping</b><button id="close">Tutup</button></header>
-  <main><small id="hint"></small><small id="backgroundStatus" role="status" aria-live="polite">Asisten bekerja di latar belakang ketika penghubung terhubung.</small><small id="siksStatus" role="status" aria-live="polite"></small>
+  <main id="evidenceBody" tabindex="0" autofocus aria-label="Isi Asisten Eviden — gulir untuk melihat laporan"><small id="hint"></small><small id="backgroundStatus" role="status" aria-live="polite">Asisten bekerja di latar belakang ketika penghubung terhubung.</small><small id="siksStatus" role="status" aria-live="polite"></small>
   <details id="manual" open><summary>Pencarian manual / cadangan</summary><div id="siksCall"><button id="callSiks" class="primary" type="button" disabled>Panggil dari SIKS-NG</button><small>Jika penghubung tidak aktif, salin NIK pengurus lalu klik tombol ini atau tempel NIK lengkap.</small><small id="bridgeStatus" role="status">Pencarian manual tersedia.</small></div>
   <input id="q" aria-label="Cari keluarga" placeholder="Nama, NIK pengurus, atau kelompok" autocomplete="off"><div id="list"></div></details>
   <div class="bar"><select id="period" aria-label="Periode"></select><button id="reload">Muat ulang</button></div>
@@ -133,7 +140,7 @@ export function mountEvidence(owner, call, today, demo=false) {
       $('launch').textContent='Asisten Eviden · '+mirrorMessage;
       if(dlg.open){
         seq++;clipSeq++;rows=event.directory;ready=true;exactNik=String(event.row.nik??'').trim();$('q').value='';$('q').disabled=false;$('callSiks').disabled=false;
-        $('manual').open=false;$('siksStatus').textContent=mirrorMessage+' — menampilkan laporan.';dlg.scrollTop=0;show(event.row);bridgeOpen();
+        $('manual').open=false;$('siksStatus').textContent=mirrorMessage+' — menampilkan laporan.';$('evidenceBody').scrollTop=0;show(event.row);bridgeOpen();
       }
       requestObservation();
       return;
@@ -366,7 +373,7 @@ export function mountEvidence(owner, call, today, demo=false) {
   $('q').oninput=()=>{forgetObservation();mirrored=null;mirrorBusy=false;mirrorMessage='';clipSeq++;exactNik='';$('siksStatus').textContent='';const value=$('q').value.trim();if(/^[0-9]{16}$/.test(value))matchNik(value);else{clear();list();}};
   $('period').onchange=()=>{if(selected)show(selected);};
   $('reload').onclick=load;
-  $('launch').onclick=()=>{dlg.showModal();$('manual').open=!mirrored;load();};
+  $('launch').onclick=()=>{dlg.showModal();$('evidenceBody').scrollTop=0;$('manual').open=!mirrored;load();};
   $('close').onclick=()=>dlg.close();dlg.onclose=reset;
   return ()=>{forgetObservation();mirrored=null;stopFormProvider();window.removeEventListener('message',bridgeMessage);reset();dlg.close();host.remove();};
 }
