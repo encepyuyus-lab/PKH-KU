@@ -299,7 +299,7 @@ export function mountEvidence(owner, call, today, demo=false) {
     if(focus)a.className='focus';
     if(state==='active')add(a,'small','Eviden aktif · anggota tercatat','active');
     else if(state==='review')add(a,'small','Perlu konfirmasi · belum dipilih otomatis','warn');
-    else if(state==='blocked')add(a,'small','Laporan terakhir · tidak diisikan otomatis','warn');
+    else if(state==='blocked')add(a,'small',normEvidence(r.result)==='tidak memenuhi'&&!/koreksi|ditolak|tidak sah/i.test(String(r.status||''))?'Laporan terakhir · foto asli, status Tidak Memenuhi':'Laporan terakhir · belum dapat digunakan','warn');
     else if(state==='incomplete')add(a,'small','Eviden belum lengkap','warn');
     else if(state==='archive')add(a,'small','Arsip lama · bukan eviden aktif');
     if(repeatCount>1)add(a,'small','Foto terakhir dari '+repeatCount+' pengiriman identik. '+(repeatCount-1)+' versi tersimpan di arsip.');
@@ -379,10 +379,11 @@ export function mountEvidence(owner, call, today, demo=false) {
         const activeCount=policy.candidates.filter(v=>policy.state.get(v)==='active').length;
         const reviewCount=policy.candidates.filter(v=>policy.state.get(v)==='review').length;
         const archiveCount=policy.archive.length;
-        wait.textContent=policy.retained.length+' laporan tersedia'+(activeCount?' · '+activeCount+' memenuhi syarat':'')+(reviewCount?' · '+reviewCount+' perlu konfirmasi':'')+(policy.blocked.length?' · '+policy.blocked.length+' tidak diisikan otomatis':'');
-        if(policy.retained.length===1)wait.textContent='1 laporan terakhir'+(activeCount?' · memenuhi syarat':'')+(reviewCount?' · perlu konfirmasi':'')+(policy.blocked.length?' · tidak diisikan otomatis':'');
+        wait.textContent=policy.retained.length+' laporan tersedia'+(activeCount?' · '+activeCount+' memenuhi syarat':'')+(reviewCount?' · '+reviewCount+' perlu konfirmasi':'')+(policy.blocked.length?' · '+policy.blocked.length+' laporan belum memenuhi/koreksi':'');
+        if(policy.retained.length===1)wait.textContent='1 laporan terakhir'+(activeCount?' · memenuhi syarat':'')+(reviewCount?' · perlu konfirmasi':'')+(policy.blocked.length?' · status asli belum memenuhi/koreksi':'');
         if(prepared?.period===p)section.className='focus';
-        if(!policy.candidates.length)add(section,'p','Foto laporan tetap dapat diperiksa. Status sumber tidak diubah.','warn');
+        if(!policy.candidates.length&&policy.transferable.length)add(section,'p','Foto terakhir tersedia. Status asli laporan dipertahankan.','warn');
+        else if(!policy.transferable.length)add(section,'p','Foto laporan belum dapat diisikan.','warn');
         const visible=evidencePreview(policy);
         const focused=v=>prepared?.period===p&&evidenceKind(v.component)===prepared.componentType&&normEvidence(v.personName)===normEvidence(prepared.personName);
         for(const v of visible)card(section,v,p,policy.state.get(v),focused(v),null,policy.repeatCounts.get(v));
