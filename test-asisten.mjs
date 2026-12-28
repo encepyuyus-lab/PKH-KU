@@ -86,32 +86,33 @@ const reportsB=await call('evidenceMonth','b','2026-11');
 assert.equal(reportsB.length,2);
 assert.deepEqual(reportsB.map(r=>r.personName),['Ayu','Rani']);
 assert(reportsB.every(r=>r.src));
-// Read-only source-level regression: excluded photos must never be fetched.
+// Read-only regression: identical imports display the latest only, regardless of eligibility.
 const normalRows=groupRows.g.slice();
 const imported=(id,hasil,name='')=>({kid:'a',id,bagian:'Lansia',data:{nama_anggota:name,hasil},status:'SUDAH KOMITMEN',versi:1,foto:false});
 const bad=Array.from({length:7},(_,i)=>imported('old-bad-'+i,'Tidak Memenuhi'));
-for(const r of bad)legacyPhotoMeta[r.id]={k:true};
+for(const [i,r] of bad.entries())legacyPhotoMeta[r.id]={k:true,duplikatK:"a".repeat(64),waktu:"13/11/2026 13:44:"+String(20+i*5)};
 groupRows.g=bad.slice();
 const fetched=()=>rpcCalls.filter(x=>x.name==='bukti_laporan').flatMap(x=>x.params.daftar);
 let before=fetched().length;
 let incident=await call('evidenceMonth','a','2026-11',{mode:'prepare',componentType:'LANSIA',personName:'Anggota Uji'});
-assert.equal(incident.length,7);assert.equal(evidencePolicy(incident).blocked.length,7);
-assert.equal(fetched().length,before,'do not request any blocked imported photo');
+assert.equal(incident.length,7);assert.equal(evidencePolicy(incident).blocked.length,1);assert.equal(evidencePolicy(incident).repeatArchive.length,6);
+assert.deepEqual(fetched().slice(before),['old-bad-6'],'latest blocked photo is displayed locally only');
 assert.equal(evidencePolicy(incident).candidates.length,0);
 const validLegacy=imported('old-valid','Memenuhi');
 legacyPhotoMeta[validLegacy.id]={k:true};
 groupRows.g.push(validLegacy);before=fetched().length;
 incident=await call('evidenceMonth','a','2026-11');
-assert.deepEqual(fetched().slice(before),['old-valid'],'only solitary eligible legacy photo for confirmation');
+assert.deepEqual(fetched().slice(before),['old-valid','old-bad-6'],'eligible and latest blocked photos are distinct; blocked remains view-only');
 assert.equal(evidencePolicy(incident).candidates.length,1);
 // Several valid unnamed imported photos: metadata only until actual review.
 const secondLegacy=imported('old-valid-2','Memenuhi');
 legacyPhotoMeta[secondLegacy.id]={k:true};
 groupRows.g.push(secondLegacy);before=fetched().length;
 incident=await call('evidenceMonth','a','2026-11');
-assert.equal(fetched().length,before,'multiple ambiguous legacy photos not downloaded on NIK lookup');
+assert.deepEqual(fetched().slice(before),['old-bad-6'],'ambiguous eligible photos remain deferred; latest blocked image remains visible');
 assert.equal(incident.filter(v=>v.photoDeferred).length,2);
-assert.equal(evidencePreview(evidencePolicy(incident)).length,0);
+assert.equal(evidencePreview(evidencePolicy(incident)).length,1);
+before=fetched().length;
 incident=await call('evidenceMonth','a','2026-11',{mode:'review',reportId:'old-valid'});
 assert.deepEqual(fetched().slice(before),['old-valid']);
 before=fetched().length;
@@ -126,7 +127,7 @@ incident=await call('evidenceMonth','a','2026-11');
 assert.deepEqual(fetched().slice(before),['one']);assert.equal(evidencePolicy(incident).archive.length,1);
 groupRows.g=[legacyNamed,{...normalRows[0],data:{nama_anggota:'Budi',hasil:'Tidak Memenuhi'}}];
 before=fetched().length;incident=await call('evidenceMonth','a','2026-11');
-assert.equal(fetched().length,before,'never substitute older eligible photo for current blocked revision');
+assert.deepEqual(fetched().slice(before),['one'],'current blocked photo is visible; older eligible never substituted');
 groupRows.g=normalRows;
 
 await assert.rejects(call('evidenceMonth','unknown','2026-11'));
@@ -379,18 +380,20 @@ assert.match(els.observedStatus.textContent,/belum tersimpan/);
 observationFailure=false;
 await formSend('lookup',{nik:'0000000000009999'});await wait(5);
 assert.equal(els.cards.children.length,0);assert.match(els.siksStatus.textContent,/tidak ditemukan/);
-// Actual rendered panel contract: failed imports give count only, not cards.
+// Actual rendered panel contract: 1 latest photo, 6 identical archives; no upload material.
 groupRows.g=bad.slice();
 const incidentBefore=fetched().length;
 const incidentSelection=await formSend('lookup',{nik:'0000000000000012'});await wait(85);
 assert.equal(incidentSelection.ok,true);
-assert.equal(find(els.cards,'img').length,0);
-assert.equal(fetched().length,incidentBefore);
-assert.match(els.cards.children[1].children[1].textContent,/0 eviden aktif.*7 tidak digunakan/);
-assert(find(els.cards.children[1],'summary').some(e=>e.textContent==='Arsip / tidak digunakan (7)'));
+assert.equal(find(els.cards.children[1],'img').length,1);
+assert.deepEqual(fetched().slice(incidentBefore),['old-bad-6','old-bad-6','old-bad-6']); // mock ledger serves same fixture in all months
+assert.match(els.cards.children[1].children[1].textContent,/1 laporan terakhir.*tidak diisikan otomatis/);
+assert(find(els.cards.children[1],'summary').some(e=>e.textContent==='Arsip versi sebelumnya (6)'));
+assert(!find(els.cards.children[1],'summary').some(e=>e.textContent==='Unduh / salin manual'));
 const incidentDraft=await formSend('prepare',{selectionId:incidentSelection.selectionId,personName:'Anggota Uji',period:'2026-11',componentType:'LANSIA',allowChoices:true});await wait(85);
-assert.equal(incidentDraft.code,'result');assert.equal(find(els.cards,'img').length,0);
-assert.equal(fetched().length,incidentBefore);
+assert.equal(incidentDraft.code,'result');assert.equal(incidentDraft.photo,undefined);
+assert.equal(find(els.cards.children[1],'img').length,1);
+assert(fetched().slice(incidentBefore).every(x=>x==='old-bad-6'));
 // Ambiguous eligible imports show only a collapsed review list; a user's
 // explicit inspection loads that one eligible image, not all the others.
 groupRows.g=[validLegacy,secondLegacy];
