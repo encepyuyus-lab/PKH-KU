@@ -278,22 +278,23 @@ export function mountEvidence(owner, call, today, demo=false) {
       $('q').focus?.();
     }
   }
-  function card(section,r,p,state,focus=false,existing=null){
+  function card(section,r,p,state,focus=false,existing=null,repeatCount=0){
     const a=existing||add(section,'article');
     if(existing)a.replaceChildren();
     add(a,'strong',r.component+(r.personName?' · '+r.personName:''));
     if(focus)a.className='focus';
     if(state==='active')add(a,'small','Eviden aktif · anggota tercatat','active');
     else if(state==='review')add(a,'small','Perlu konfirmasi · belum dipilih otomatis','warn');
-    else if(state==='blocked')add(a,'small','Tidak boleh digunakan otomatis','warn');
+    else if(state==='blocked')add(a,'small','Laporan terakhir · tidak diisikan otomatis','warn');
     else if(state==='incomplete')add(a,'small','Eviden belum lengkap','warn');
     else if(state==='archive')add(a,'small','Arsip lama · bukan eviden aktif');
+    if(repeatCount>1)add(a,'small','Foto terakhir dari '+repeatCount+' pengiriman identik. '+(repeatCount-1)+' versi tersimpan di arsip.');
     if(!r.personName)add(a,'small','Nama anggota belum tercatat pada laporan ini. Identitas Suami/Istri atau urutan Balita belum dapat dipastikan.','warn');
     add(a,'small',[r.status,r.result].filter(Boolean).join(' · '));
     let note=String(r.notes||'').trim();
     if(note)add(a,'p',note);else add(a,'small','Catatan asli belum tersedia.');
     const type=/^data:image\/(png|jpeg|webp);base64,/i.exec(r.src||'');
-    if(!type&&r.photoDeferred&&r.reportId&&(state==='active'||state==='review')){
+    if(!type&&r.photoDeferred&&r.reportId&&(state==='active'||state==='review'||state==='blocked'||state==='incomplete')){
       const view=add(a,'button','Lihat foto untuk pemeriksaan');
       view.type='button';
       view.onclick=async()=>{
@@ -304,16 +305,16 @@ export function mountEvidence(owner, call, today, demo=false) {
           const data=await call('evidenceMonth',kpmId,p,{mode:'review',reportId:r.reportId});
           if(id!==rev||selected?.kpmId!==kpmId)return;
           if(data.some(v=>v.kpmId!==kpmId||v.period!==p))throw Error('Konteks berbeda');
-          const policy=evidencePolicy(data),photo=policy.candidates.find(v=>v.reportId===r.reportId);
+          const policy=evidencePolicy(data),photo=policy.retained.find(v=>v.reportId===r.reportId);
           if(!photo||photo.photoDeferred||!photo.src)throw Error('Foto tidak tersedia');
-          card(section,photo,p,policy.state.get(photo),focus,a);
+          card(section,photo,p,policy.state.get(photo),focus,a,policy.repeatCounts.get(photo));
         }catch{if(id===rev&&selected?.kpmId===kpmId){view.textContent='Foto belum dapat dimuat. Coba lagi';view.disabled=false;}}
       };
       return;
     }
     if(!type){add(a,'p',r.hasPhoto?'Foto gagal dimuat. Coba muat ulang.':'Laporan tanpa foto.','warn');return;}
     const img=add(a,'img');img.alt='Foto '+r.component+(r.personName?' '+r.personName:'')+' '+p;
-    if(state==='archive'||state==='blocked'){img.onerror=()=>{img.remove();};img.onload=()=>{};img.src=r.src;return;}
+    if(state==='archive'||state==='blocked'||state==='incomplete'){img.onerror=()=>{img.remove();};img.onload=()=>{};img.src=r.src;return;}
     const actions=add(a,'details');add(actions,'summary','Unduh / salin manual');
     img.onerror=()=>{actions.textContent='Foto tidak terbaca.';img.remove();};
     img.onload=()=>{
@@ -363,26 +364,26 @@ export function mountEvidence(owner, call, today, demo=false) {
         const policy=evidencePolicy(data);
         const activeCount=policy.candidates.filter(v=>policy.state.get(v)==='active').length;
         const reviewCount=policy.candidates.filter(v=>policy.state.get(v)==='review').length;
-        const excluded=policy.archive.length+policy.blocked.length+policy.incomplete.length;
-        wait.textContent=activeCount+' eviden aktif'+(reviewCount?' · '+reviewCount+' perlu konfirmasi':'')+(excluded?' · '+excluded+' tidak digunakan':'');
+        const archiveCount=policy.archive.length;
+        wait.textContent=policy.retained.length+' laporan tersedia'+(activeCount?' · '+activeCount+' memenuhi syarat':'')+(reviewCount?' · '+reviewCount+' perlu konfirmasi':'')+(policy.blocked.length?' · '+policy.blocked.length+' tidak diisikan otomatis':'');
+        if(policy.retained.length===1)wait.textContent='1 laporan terakhir'+(activeCount?' · memenuhi syarat':'')+(reviewCount?' · perlu konfirmasi':'')+(policy.blocked.length?' · tidak diisikan otomatis':'');
         if(prepared?.period===p)section.className='focus';
-        if(!policy.candidates.length)add(section,'p','Belum ada foto eviden aktif yang memenuhi syarat.','warn');
+        if(!policy.candidates.length)add(section,'p','Foto laporan tetap dapat diperiksa. Status sumber tidak diubah.','warn');
         const visible=evidencePreview(policy);
         const focused=v=>prepared?.period===p&&evidenceKind(v.component)===prepared.componentType&&normEvidence(v.personName)===normEvidence(prepared.personName);
-        for(const v of visible)card(section,v,p,policy.state.get(v),focused(v));
-        const review=policy.candidates.filter(v=>!visible.includes(v));
+        for(const v of visible)card(section,v,p,policy.state.get(v),focused(v),null,policy.repeatCounts.get(v));
+        const review=policy.retained.filter(v=>!visible.includes(v));
         if(review.length){
           const details=add(section,'details');
           add(details,'summary','Perlu pemeriksaan ('+review.length+')');
-          add(details,'small','Belum ada satu foto yang pasti aktif. Periksa anggota dan bulan; jangan memakai semua laporan.');
-          for(const v of review)card(details,v,p,policy.state.get(v),focused(v));
+          add(details,'small','Laporan berbeda belum dapat dipastikan sebagai satu anggota. Periksa anggota dan bulan.');
+          for(const v of review)card(details,v,p,policy.state.get(v),focused(v),null,policy.repeatCounts.get(v));
         }
-        if(excluded){
-          const details=add(section,'details');add(details,'summary','Arsip / tidak digunakan ('+excluded+')');
-          if(policy.archive.length)add(details,'small',policy.archive.length+' laporan versi lama yang sudah digantikan.');
-          if(policy.blocked.length)add(details,'small',policy.blocked.length+' laporan Tidak Memenuhi, dikoreksi, atau tidak layak.');
-          if(policy.incomplete.length)add(details,'small',policy.incomplete.length+' laporan belum memiliki foto yang dapat digunakan.');
-          add(details,'small','Tidak diambil sebagai foto eviden. Laporan asli tetap tersedia di arsip Komitmen PKH-KU.');
+        if(archiveCount){
+          const details=add(section,'details');add(details,'summary','Arsip versi sebelumnya ('+archiveCount+')');
+          if(policy.repeatArchive.length)add(details,'small',policy.repeatArchive.length+' pengiriman foto dan data identik, ditampilkan foto terakhir saja.');
+          if(archiveCount>policy.repeatArchive.length)add(details,'small',(archiveCount-policy.repeatArchive.length)+' laporan versi lama yang sudah digantikan.');
+          add(details,'small','Laporan asli tetap tersedia di arsip Komitmen PKH-KU.');
         }
       }).catch(()=>{if(id===rev){section.replaceChildren();add(section,'b',months[i]);add(section,'p','Gagal memuat. Klik Muat ulang.','warn');}});
     }
