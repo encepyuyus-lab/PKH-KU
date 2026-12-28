@@ -1,3 +1,4 @@
+import {downloadRoster} from './siks-export.js';
 import {mountFormProvider} from './asisten-form.js';
 import {evidencePolicy,evidencePreview,evidenceKind,normEvidence} from './asisten-active.js';
 import {compareComponentRosters} from './rekon-komponen.js';
@@ -51,7 +52,7 @@ export function mountEvidence(owner, call, today, demo=false) {
   <input id="q" aria-label="Cari keluarga" placeholder="Nama, NIK pengurus, atau kelompok" autocomplete="off"><div id="list"></div></details>
   <div class="bar"><select id="period" aria-label="Periode"></select><button id="reload">Muat ulang</button></div>
   <div id="info" role="status"></div>
-  <details id="draftPanel"><summary>Perekaman komponen SIKS-NG</summary><small>Hanya draf. Salin NIK pengurus, buka Aksi, lalu salin NIK setiap anggota. Data induk tidak berubah.</small><div class="bar"><button type="button" id="draftToggle">Mulai perekaman</button><button type="button" id="draftRefresh">Periksa hasil</button></div><small id="draftStatus" role="status">Perekaman belum aktif.</small><small id="draftTotals" role="status"></small></details>
+  <details id="draftPanel"><summary>Perekaman komponen SIKS-NG</summary><small>Hanya draf. Salin NIK pengurus, buka Aksi, lalu salin NIK setiap anggota. Data induk tidak berubah.</small><div class="bar"><button type="button" id="draftToggle">Mulai perekaman</button><button type="button" id="draftRefresh">Periksa hasil</button><button type="button" id="draftDownload">Unduh Excel</button></div><small id="draftStatus" role="status">Perekaman belum aktif.</small><small id="draftTotals" role="status"></small></details>
   <div id="observedPanel" hidden><small id="observedStatus" role="status" aria-live="polite"></small><details id="observedMore"><summary>Komponen SIKS-NG teramati</summary><div id="observedList"></div><small>Hanya nama yang terlihat saat membuka formulir; bukan daftar komponen lengkap. Data induk dan laporan tidak berubah.</small></details></div>
   <div id="cards"></div>
   <small>Foto dan catatan asli. Periksa anggota serta bulan sebelum menyimpan di SIKS-NG. Asisten tidak menekan Simpan otomatis.</small></main></dialog>`;
@@ -181,6 +182,19 @@ export function mountEvidence(owner, call, today, demo=false) {
     void refreshDraft();
   };
   $('draftRefresh').onclick=refreshDraft;
+  const downloadButton=$('draftDownload');
+  if(downloadButton)downloadButton.onclick=async()=>{
+    if(demo||downloadButton.disabled)return;
+    downloadButton.disabled=true;
+    try{
+      $('draftStatus').textContent='Menyiapkan Excel hasil perekaman…';
+      const snapshot=await call('getSiksReconciliation',{});
+      if(!snapshot?.families?.length)throw Error('Belum ada hasil perekaman.');
+      downloadRoster(snapshot);
+      $('draftStatus').textContent='Excel hasil perekaman telah dibuat. Simpan dengan aman.';
+    }catch(e){$('draftStatus').textContent='Unduhan gagal: '+(e?.message||'periksa koneksi.');}
+    finally{downloadButton.disabled=false;}
+  };
   if(demo)$('draftPanel').hidden=true;
   const stopFormProvider=demo?()=>{}:mountFormProvider(call,message=>{$('backgroundStatus').textContent=message;},mirrorEvent,{recording:()=>draftRecording,onDraft:draftFeedback});
   // Extension bridge: no storage, no background clipboard access; only a ready dialog.
