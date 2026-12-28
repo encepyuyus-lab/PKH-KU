@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {createFormLookup} from './asisten-form.js';
-import {evidencePolicy} from './asisten-active.js';
+import {evidencePolicy,evidencePreview} from './asisten-active.js';
 const nik='1111222233334444',person='Anggota Uji',period='2026-11';
 let directory=[{nik,kpmId:'unit-1',name:'Pengurus Uji',groupName:'Uji'}];
 const photo='data:image/png;base64,YWJj';
@@ -33,7 +33,7 @@ assert.equal((await provider.prepare(request)).ok,false);
 rows=[...rows,{...row,personName:'Anggota berbeda',src:'data:image/png;base64,AAAA'}];r=await provider.prepare(choiceRequest);assert.equal(r.choices.length,2);
 rows=[{...row,personName:'',notes:'',src:photo2}];r=await provider.prepare(choiceRequest);assert.equal(r.match,'confirm');assert.equal(r.note,'');
 rows=[row,{...row,notes:'Catatan kedua',src:photo2}];r=await provider.prepare(choiceRequest);assert.equal(r.match,'choose');assert.equal(r.choices.length,2);
-rows=[{...row,personName:'',notes:'',src:photo,status:'Koreksi'},{...row,personName:'',notes:'',src:photo2}];r=await provider.prepare(choiceRequest);assert.equal(r.choices.length,1);assert.equal(r.totalCandidates,2);assert.equal(r.choices[0].photo,photo2);
+rows=[{...row,personName:'',notes:'',src:photo,status:'Koreksi'},{...row,personName:'',notes:'',src:photo2}];r=await provider.prepare(choiceRequest);assert.equal(r.match,'confirm');assert.equal(r.photo,photo2);
 // Current report wins only for the exact same named member and slot.
 const old={...row,reportId:'legacy',sourceKind:'legacy',src:photo2};
 const current={...row,reportId:'current',sourceKind:'current',reportVersion:2};
@@ -43,11 +43,29 @@ rows=[old,{...current,personName:''}];assert.equal(evidencePolicy(rows).archive.
 rows=[{...current,reportVersion:1,src:photo2},current];r=await provider.prepare(choiceRequest);assert.equal(r.match,'exact');assert.equal(r.photo,photo,'revision of same report ID');
 rows=[{...old,personName:''},{...current,personName:''}];assert.equal(evidencePolicy(rows).archive.length,0);r=await provider.prepare(choiceRequest);assert.equal(r.match,'choose','unnamed photos never auto-assigned');
 rows=[old,{...current,component:'Lansia Istri'}];assert.equal(evidencePolicy(rows).archive.length,0);assert.equal((await provider.prepare(choiceRequest)).match,'choose','distinct slots not collapsed');
+// Reproduce the observed legacy family: seven 'Tidak Memenuhi' rows must
+// not trigger the six-choice cap, or load or certify any photo.
+const rejected=Array.from({length:7},(_,i)=>({...row,reportId:'bad-'+i,sourceKind:'legacy',personName:'',result:'Tidak Memenuhi',src:'',hasPhoto:true}));
+rows=rejected;r=await provider.prepare(choiceRequest);assert.equal(r.code,'result');assert.match(r.message,/7 laporan/);
+assert.equal(evidencePolicy(rows).blocked.length,7);assert.equal(evidencePolicy(rows).candidates.length,0);
+rows=[...rejected,{...row,reportId:'valid',sourceKind:'legacy',personName:'',src:photo2}];
+r=await provider.prepare(choiceRequest);assert.equal(r.match,'confirm');assert.equal(r.photo,photo2);
+assert.equal(evidencePreview(evidencePolicy(rows)).length,1);
+// A named rejected present record must not fall back to another unnamed photo.
+rows=[{...current,result:'Tidak Memenuhi'},{...row,personName:'',src:photo2}];assert.equal((await provider.prepare(choiceRequest)).code,'result');
+// Deferred legacy choices are not automatically active or previewed.
+rows=Array.from({length:7},(_,i)=>({...row,reportId:'review-'+i,sourceKind:'legacy',personName:'',src:'',hasPhoto:true,photoDeferred:true}));
+assert.equal(evidencePreview(evidencePolicy(rows)).length,0);assert.equal((await provider.prepare(choiceRequest)).code,'ambiguous');
+rows=[{...row,src:'',notes:'Ada catatan tetapi tanpa foto'}];assert.equal((await provider.prepare(choiceRequest)).code,'empty');
+// Even when another person is present, exact matching selects their individual photo only.
+rows=[current,{...row,reportId:'other-person',component:'Lansia Istri',personName:'Anggota Lain',src:photo2,sourceKind:'current'}];
+assert.equal(evidencePreview(evidencePolicy(rows)).length,2);r=await provider.prepare(choiceRequest);assert.equal(r.match,'exact');assert.equal(r.photo,photo);
 rows=[];assert.equal((await provider.prepare(choiceRequest)).code,'not-found');
 rows=[row];let resolve;delay=new Promise(r=>resolve=r);const pending=provider.prepare(request);await provider.lookup(nik);resolve(rows);assert.equal((await pending).code,'stale');delay=null;
 directory=[directory[0],directory[0]];assert.equal((await provider.lookup(nik)).code,'duplicate');
 directory=[directory[0]];select=await provider.lookup(nik);time+=31*60*1000;assert.equal((await provider.prepare({...request,selectionId:select.selectionId})).code,'expired');
 provider.dispose();assert.equal((await provider.lookup(nik)).ok,false);
 console.log('Asisten form: identitas, komponen, periode, ambiguitas, bukti asli, kedaluwarsa dan perubahan pilihan lulus.');
+
 
 
