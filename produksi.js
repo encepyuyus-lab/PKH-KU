@@ -226,6 +226,7 @@ async function action(fn, token, d, arg, rp) {
         status: r.status,
         hasPhoto: media[r.id]?.k ?? r.foto,
         sourceKind: jenis==="K" ? (r.foto ? "current" : media[r.id]?.k ? "legacy" : "unknown") : undefined,
+        duplicateKey: jenis==="K" ? media[r.id]?.duplikatK : undefined,
         date: media[r.id]?.waktu,
         createdAt: media[r.id]?.waktu,
         component: r.bagian,
@@ -523,26 +524,27 @@ async function action(fn, token, d, arg, rp) {
       const rows = (await ledger("K",arg,member.groupId)).filter(r =>
         r.kpmId === d && /^(Lansia|Balita|Anak Usia Dini)\b/i.test(r.component));
       if (ctx !== active) throw Error("Sesi berakhir");
-      // Inspect eligibility and revision identity BEFORE loading photo bytes.
-      // Never fetch blocked or superseded photos just to count/display them.
+      // Select one verified revision before loading photo bytes. The panel
+      // may display a non-eligible latest report; the form provider cannot use it.
       const policy=evidencePolicy(rows,{metadata:true});
       let requested;
       if(rp?.mode==='prepare'){
         if(!['LANSIA','AUD'].includes(rp.componentType)||typeof rp.personName!=='string'||!rp.personName.trim()||rp.personName.length>120)throw Error('Periksa anggota');
         const selection=evidenceSelection(policy,rp.componentType,rp.personName);
-        requested=selection.options.length<=6?selection.options:[];
+        const display=evidencePreview(policy).filter(r=>policy.state.get(r)==='blocked');
+        requested=[...(selection.options.length<=6?selection.options:[]),...display];
       }else if(rp?.mode==='review'){
-        // Must be a report in this same authorized family/month, eligible
-        // and not superseded. Only a user-selected photo is fetched.
-        requested=policy.candidates.filter(r=>r.reportId===rp.reportId);
+        // Only a retained report in this authorized family and month.
+        // A blocked photo is view-only; never sent to the form as material.
+        requested=policy.retained.filter(r=>r.hasPhoto&&r.reportId===rp.reportId);
       }else requested=evidencePreview(policy);
       const requestedIds=new Set(requested.map(r=>r.reportId));
       const photos=await mediaFor([...requestedIds]);
       if (ctx !== active) throw Error("Sesi berakhir");
-      const eligibleIds=new Set(policy.candidates.map(r=>r.reportId));
+      const retainedIds=new Set(policy.retained.filter(r=>r.hasPhoto).map(r=>r.reportId));
       return rows.map(r=>{
         const media=photos[r.reportId],src=media?.komitmen || "";
-        return {...r,src,photoDeferred:eligibleIds.has(r.reportId)&&!requestedIds.has(r.reportId)};
+        return {...r,src,photoDeferred:retainedIds.has(r.reportId)&&!requestedIds.has(r.reportId)};
       });
     }
     case "getCommitmentPhotos": {
