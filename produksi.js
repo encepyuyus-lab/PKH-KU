@@ -1,3 +1,4 @@
+import { evidencePolicy, evidenceSelection, evidencePreview } from './asisten-active.js';
 import { mountEvidence } from './asisten-eviden.js';
 let removeEvidence;
 import {drivePanel} from "./drive.js";
@@ -224,6 +225,7 @@ async function action(fn, token, d, arg, rp) {
         period: bulan,
         status: r.status,
         hasPhoto: media[r.id]?.k ?? r.foto,
+        sourceKind: jenis==="K" ? (r.foto ? "current" : media[r.id]?.k ? "legacy" : "unknown") : undefined,
         date: media[r.id]?.waktu,
         createdAt: media[r.id]?.waktu,
         component: r.bagian,
@@ -521,12 +523,26 @@ async function action(fn, token, d, arg, rp) {
       const rows = (await ledger("K",arg,member.groupId)).filter(r =>
         r.kpmId === d && /^(Lansia|Balita|Anak Usia Dini)\b/i.test(r.component));
       if (ctx !== active) throw Error("Sesi berakhir");
-      const photos = await mediaFor(rows.filter(r=>r.hasPhoto).map(r=>r.reportId));
+      // Inspect eligibility and revision identity BEFORE loading photo bytes.
+      // Never fetch blocked or superseded photos just to count/display them.
+      const policy=evidencePolicy(rows,{metadata:true});
+      let requested;
+      if(rp?.mode==='prepare'){
+        if(!['LANSIA','AUD'].includes(rp.componentType)||typeof rp.personName!=='string'||!rp.personName.trim()||rp.personName.length>120)throw Error('Periksa anggota');
+        const selection=evidenceSelection(policy,rp.componentType,rp.personName);
+        requested=selection.options.length<=6?selection.options:[];
+      }else if(rp?.mode==='review'){
+        // Must be a report in this same authorized family/month, eligible
+        // and not superseded. Only a user-selected photo is fetched.
+        requested=policy.candidates.filter(r=>r.reportId===rp.reportId);
+      }else requested=evidencePreview(policy);
+      const requestedIds=new Set(requested.map(r=>r.reportId));
+      const photos=await mediaFor([...requestedIds]);
       if (ctx !== active) throw Error("Sesi berakhir");
+      const eligibleIds=new Set(policy.candidates.map(r=>r.reportId));
       return rows.map(r=>{
-        const media=photos[r.reportId];
-        const src=media?.komitmen || "";
-        return {...r,src,sourceKind:media?.sumberK?"legacy":src?"current":"unknown"};
+        const media=photos[r.reportId],src=media?.komitmen || "";
+        return {...r,src,photoDeferred:eligibleIds.has(r.reportId)&&!requestedIds.has(r.reportId)};
       });
     }
     case "getCommitmentPhotos": {
