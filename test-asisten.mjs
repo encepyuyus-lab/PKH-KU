@@ -3,6 +3,14 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {mountEvidence} from './asisten-eviden.js';
 const src=readFileSync(new URL('./produksi.js',import.meta.url),'utf8');
+// Layout contract: the native modal must remain closed until showModal(),
+// and its focusable body (not the fixed header) owns vertical scrolling.
+const panelSource=readFileSync(new URL('./asisten-eviden.js',import.meta.url),'utf8');
+assert.match(panelSource,/dialog\[open\]\{display:flex;flex-direction:column\}/);
+assert.match(panelSource,/#evidenceBody\{flex:1 1 auto;min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden/);
+assert.match(panelSource,/<main id="evidenceBody" tabindex="0" autofocus/);
+assert.match(panelSource,/@media\(max-width:820px\)\{#cards\{grid-template-columns:minmax\(0,1fr\)/);
+
 const groupRows={
  g:[
   {kid:'a',id:'one',bagian:'Lansia Suami',data:{nama_anggota:'Budi',hasil:'Memenuhi'},status:'Menunggu',foto:true},
@@ -296,13 +304,17 @@ let draft=await formSend('prepare',{selectionId:closedSelection.selectionId,pers
 assert.equal(draft.match,'exact');assert.equal(draft.photo,'data:image/png;base64,AA==');assert.equal(els.dialog.open,false,'background preparation must not open the modal');
 assert.deepEqual(observationsByKpm.get('a'),[{period:'2026-11',component:'LANSIA',name:'Budi'}],'member seen in SIKS is saved while dialog closed');
 assert.equal(draft.observations,undefined,'no local observation data sent to SIKS');
+els.evidenceBody??=new El('main');els.evidenceBody.scrollTop=350;
 els.launch.onclick();await wait(75);
+assert.equal(els.evidenceBody.scrollTop,0,'reopening resets the scrollable body');
 assert.match(els.info.textContent,/Test A/);assert.equal(find(els.cards,'article').length,12);
 assert.equal(els.manual.open,false);
 assert.equal(els.observedPanel.hidden,false);
 assert.match(els.observedStatus.textContent,/Budi|pengamatan tersimpan/);
 // Copying a new NIK into the V2 provider changes the open panel directly.
+els.evidenceBody.scrollTop=350;
 await formSend('lookup',{nik:'0000000000000034'});await wait(10);
+assert.equal(els.evidenceBody.scrollTop,0,'a new matching family resets the scrollable body');
 assert.match(els.info.textContent,/Test B/);assert.equal(find(els.cards,'article').length,0);
 assert(!els.observedStatus.textContent.includes('Budi'),'previous family observation cleared');
 const newSelection=await formSend('lookup',{nik:'0000000000000012'});await wait(70);
@@ -331,5 +343,6 @@ dispose();assert.ok(secondHost.removed);assert.equal(els.list.children.length,0)
 disposeFirst();assert.equal(hostNodes.filter(x=>!x.removed).length,0);
 assert.equal(bridgeListeners.size,0);
 console.log('OK • Asisten, panggil SIKS-NG, pencocokan NIK, duplikasi, clipboard, mode satu klik, origin, token, urutan dan penutupan');
+
 
 
