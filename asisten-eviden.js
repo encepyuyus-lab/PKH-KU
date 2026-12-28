@@ -1,5 +1,5 @@
 import {mountFormProvider} from './asisten-form.js';
-import {evidencePolicy,evidenceKind,normEvidence} from './asisten-active.js';
+import {evidencePolicy,evidencePreview,evidenceKind,normEvidence} from './asisten-active.js';
 import {compareComponentRosters} from './rekon-komponen.js';
 const EVIDENCE_HOST_ID = 'pkhAsistenEvidenceHost';
 
@@ -278,8 +278,9 @@ export function mountEvidence(owner, call, today, demo=false) {
       $('q').focus?.();
     }
   }
-  function card(section,r,p,state,focus=false){
-    const a=add(section,'article');
+  function card(section,r,p,state,focus=false,existing=null){
+    const a=existing||add(section,'article');
+    if(existing)a.replaceChildren();
     add(a,'strong',r.component+(r.personName?' · '+r.personName:''));
     if(focus)a.className='focus';
     if(state==='active')add(a,'small','Eviden aktif · anggota tercatat','active');
@@ -292,6 +293,24 @@ export function mountEvidence(owner, call, today, demo=false) {
     let note=String(r.notes||'').trim();
     if(note)add(a,'p',note);else add(a,'small','Catatan asli belum tersedia.');
     const type=/^data:image\/(png|jpeg|webp);base64,/i.exec(r.src||'');
+    if(!type&&r.photoDeferred&&r.reportId&&(state==='active'||state==='review')){
+      const view=add(a,'button','Lihat foto untuk pemeriksaan');
+      view.type='button';
+      view.onclick=async()=>{
+        const id=rev,kpmId=selected?.kpmId;
+        if(!kpmId||kpmId!==r.kpmId)return;
+        view.disabled=true;view.textContent='Memuat foto…';
+        try{
+          const data=await call('evidenceMonth',kpmId,p,{mode:'review',reportId:r.reportId});
+          if(id!==rev||selected?.kpmId!==kpmId)return;
+          if(data.some(v=>v.kpmId!==kpmId||v.period!==p))throw Error('Konteks berbeda');
+          const policy=evidencePolicy(data),photo=policy.candidates.find(v=>v.reportId===r.reportId);
+          if(!photo||photo.photoDeferred||!photo.src)throw Error('Foto tidak tersedia');
+          card(section,photo,p,policy.state.get(photo),focus,a);
+        }catch{if(id===rev&&selected?.kpmId===kpmId){view.textContent='Foto belum dapat dimuat. Coba lagi';view.disabled=false;}}
+      };
+      return;
+    }
     if(!type){add(a,'p',r.hasPhoto?'Foto gagal dimuat. Coba muat ulang.':'Laporan tanpa foto.','warn');return;}
     const img=add(a,'img');img.alt='Foto '+r.component+(r.personName?' '+r.personName:'')+' '+p;
     if(state==='archive'||state==='blocked'){img.onerror=()=>{img.remove();};img.onload=()=>{};img.src=r.src;return;}
@@ -344,10 +363,27 @@ export function mountEvidence(owner, call, today, demo=false) {
         const policy=evidencePolicy(data);
         const activeCount=policy.candidates.filter(v=>policy.state.get(v)==='active').length;
         const reviewCount=policy.candidates.filter(v=>policy.state.get(v)==='review').length;
-        wait.textContent=activeCount+' aktif'+(reviewCount?' · '+reviewCount+' perlu konfirmasi':'')+(policy.archive.length?' · '+policy.archive.length+' arsip':'');
+        const excluded=policy.archive.length+policy.blocked.length+policy.incomplete.length;
+        wait.textContent=activeCount+' eviden aktif'+(reviewCount?' · '+reviewCount+' perlu konfirmasi':'')+(excluded?' · '+excluded+' tidak digunakan':'');
         if(prepared?.period===p)section.className='focus';
-        for(const v of policy.candidates)card(section,v,p,policy.state.get(v),prepared?.period===p&&evidenceKind(v.component)===prepared.componentType&&normEvidence(v.personName)===normEvidence(prepared.personName));
-        if(policy.archive.length){const details=add(section,'details');add(details,'summary','Arsip lama ('+policy.archive.length+')');for(const v of policy.archive)card(details,v,p,'archive');}
+        if(!policy.candidates.length)add(section,'p','Belum ada foto eviden aktif yang memenuhi syarat.','warn');
+        const visible=evidencePreview(policy);
+        const focused=v=>prepared?.period===p&&evidenceKind(v.component)===prepared.componentType&&normEvidence(v.personName)===normEvidence(prepared.personName);
+        for(const v of visible)card(section,v,p,policy.state.get(v),focused(v));
+        const review=policy.candidates.filter(v=>!visible.includes(v));
+        if(review.length){
+          const details=add(section,'details');
+          add(details,'summary','Perlu pemeriksaan ('+review.length+')');
+          add(details,'small','Belum ada satu foto yang pasti aktif. Periksa anggota dan bulan; jangan memakai semua laporan.');
+          for(const v of review)card(details,v,p,policy.state.get(v),focused(v));
+        }
+        if(excluded){
+          const details=add(section,'details');add(details,'summary','Arsip / tidak digunakan ('+excluded+')');
+          if(policy.archive.length)add(details,'small',policy.archive.length+' laporan versi lama yang sudah digantikan.');
+          if(policy.blocked.length)add(details,'small',policy.blocked.length+' laporan Tidak Memenuhi, dikoreksi, atau tidak layak.');
+          if(policy.incomplete.length)add(details,'small',policy.incomplete.length+' laporan belum memiliki foto yang dapat digunakan.');
+          add(details,'small','Tidak diambil sebagai foto eviden. Laporan asli tetap tersedia di arsip Komitmen PKH-KU.');
+        }
       }).catch(()=>{if(id===rev){section.replaceChildren();add(section,'b',months[i]);add(section,'p','Gagal memuat. Klik Muat ulang.','warn');}});
     }
   }
