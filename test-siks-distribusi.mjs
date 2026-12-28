@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {rosterWorkbook,summarizeRoster} from './siks-export.js';
+import {evidencePolicy,evidencePreview,evidenceSelection} from './asisten-active.js';
+const fixture={generatedAt:'2026-12-28T00:00:00Z',groups:[{id:'g',name:'Kelompok Uji'}],families:[
+ {nik:'0000000000000001',name:'Nama Uji & <A>',match:'matched',nameMatch:true,opened:true,memberCount:1,completeMembers:1,conflicts:0,groupId:'g',groupName:'Kelompok Uji',members:[{nik:'0000000000000002',name:'=NOTFORMULA()',component:'SEKOLAH',status:'LENGKAP'}]},
+ {nik:'0000000000000003',name:'Keluarga Uji 2',match:'unmatched',opened:true,memberCount:1,completeMembers:1,conflicts:0,assignedGroupId:'g',assignedGroupName:'Kelompok Uji',members:[{nik:'0000000000000004',name:'Anggota 2',component:'LANSIA',status:'LENGKAP'}]},
+ {nik:'0000000000000005',name:'Nama Berbeda',localName:'Nama Lama',match:'matched',nameMatch:false,nameVerified:true,opened:true,memberCount:1,completeMembers:1,conflicts:0,groupId:'g',members:[{nik:'0000000000000006',name:'Anggota 3',component:'LANSIA',status:'LENGKAP'}]}
+]};
+const summary=summarizeRoster(fixture);
+assert.deepEqual(summary,{families:3,matched:2,unmatched:1,nameDifferences:1,members:3,completeMembers:3,conflicts:0,assigned:1,review:1});
+const bytes=rosterWorkbook(fixture),v=new DataView(bytes.buffer),decode=new TextDecoder(),files=new Map();
+let i=0;
+while(v.getUint32(i,true)===0x04034b50){
+ const n=v.getUint16(i+26,true),size=v.getUint32(i+18,true),name=decode.decode(bytes.slice(i+30,i+30+n));
+ files.set(name,decode.decode(bytes.slice(i+30+n,i+30+n+size)));i+=30+n+size;
+}
+assert.equal(v.getUint32(i,true),0x02014b50);
+assert.equal(files.size,10);
+assert.match(files.get('xl/workbook.xml'),/Perlu Pemeriksaan/);
+assert.match(files.get('xl/worksheets/sheet3.xml'),/t="inlineStr"><is><t xml:space="preserve">0000000000000002/);
+assert.match(files.get('xl/worksheets/sheet3.xml'),/=NOTFORMULA\(\)/);
+assert(!files.get('xl/worksheets/sheet3.xml').includes('<f>'));
+assert.match(files.get('xl/worksheets/sheet2.xml'),/Nama Uji &amp; &lt;A&gt;/);
+assert.match(files.get('xl/worksheets/sheet2.xml'),/NAMA BERBEDA - DIKONFIRMASI/);
+if(process.env.TEST_XLSX_PATH)writeFileSync(process.env.TEST_XLSX_PATH,bytes);
+const src=readFileSync(new URL('./produksi.js',import.meta.url),'utf8');
+const calls=[],db={rpc:async(name,params)=>{calls.push({name,params});return {data:params.aksi==='snapshot'?fixture:params.aksi==='ketua'?[]:{ok:true}};}};
+const session={owner:true,members:[],groups:[{groupId:'g',active:true}],profile:{role:'PENDAMPING'}};
+const make=preview=>new Function('db','window','mockContext','evidencePolicy','evidenceSelection','evidencePreview',src.slice(src.indexOf('export async function read')).replaceAll('export ','').replace('import.meta.env.VITE_PREVIEW_READONLY === "1"',String(preview))+'\nctx=mockContext;return (fn,...a)=>action(fn,"session",...a)')(db,{},session,evidencePolicy,evidenceSelection,evidencePreview);
+const call=make(false);
+assert.deepEqual(await call('getSiksReconciliation',{}),fixture);
+const d={nik:fixture.families[1].nik,groupId:'g',confirmed:true};
+await assert.rejects(call('assignSiksDistribution',{...d,groupId:'other'}));
+await assert.rejects(call('assignSiksDistribution',{...d,confirmed:false}));
+await call('assignSiksDistribution',d);
+assert.equal(calls.at(-1).params.aksi,'assign');
+await call('confirmSiksName',{nik:fixture.families[2].nik,confirmed:true});
+assert.equal(calls.at(-1).params.aksi,'confirm_name');
+await assert.rejects(call('getSiksAssigned',{}));
+await assert.rejects(make(true)('assignSiksDistribution',d));
+session.owner=false;
+await assert.rejects(call('getSiksReconciliation',{}));await assert.rejects(call('assignSiksDistribution',d));await assert.rejects(call('confirmSiksName',{nik:d.nik,confirmed:true}));
+assert.deepEqual(await call('getSiksAssigned',{}),[]);
+const index=readFileSync(new URL('./index.html',import.meta.url),'utf8');
+assert.match(index,/Distribusi KPM dari SIKS-NG/);assert.match(index,/Penugasan KPM dari Pendamping/);assert.match(index,/assignedNik:assignedKpmNik/);
+assert.match(src,/aksi:"register"/);
+console.log('OK · Snapshot unik, ekspor XLSX (NIK teks, formula aman), penugasan, konfirmasi nama, peran dan mode uji.');
