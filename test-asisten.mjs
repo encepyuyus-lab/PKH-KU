@@ -387,7 +387,7 @@ const incidentSelection=await formSend('lookup',{nik:'0000000000000012'});await 
 assert.equal(incidentSelection.ok,true);
 assert.equal(find(els.cards.children[1],'img').length,1);
 assert.deepEqual(fetched().slice(incidentBefore),['old-bad-6','old-bad-6','old-bad-6']); // mock ledger serves same fixture in all months
-assert.match(els.cards.children[1].children[1].textContent,/1 laporan terakhir.*tidak diisikan otomatis/);
+assert.match(els.cards.children[1].children[1].textContent,/1 laporan terakhir.*status asli belum memenuhi/);
 assert(find(els.cards.children[1],'summary').some(e=>e.textContent==='Arsip versi sebelumnya (6)'));
 assert(!find(els.cards.children[1],'summary').some(e=>e.textContent==='Unduh / salin manual'));
 const incidentDraft=await formSend('prepare',{selectionId:incidentSelection.selectionId,personName:'Anggota Uji',period:'2026-11',componentType:'LANSIA',allowChoices:true});await wait(85);
