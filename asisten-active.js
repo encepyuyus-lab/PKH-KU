@@ -4,6 +4,8 @@
 export const normEvidence=v=>String(v??'').normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase('id-ID');
 export const evidenceKind=v=>/^(lansia)\b/i.test(String(v??''))?'LANSIA':/^(balita|anak usia dini|aud)\b/i.test(String(v??''))?'AUD':'';
 export const eligibleEvidence=r=>normEvidence(r.result)==='memenuhi'&&!/koreksi|ditolak|tidak sah/i.test(String(r.status||''));
+// A genuine negative report is still a document. Its result is not changed.
+export const negativeEvidence=r=>normEvidence(r.result)==='tidak memenuhi'&&!/koreksi|ditolak|tidak sah/i.test(String(r.status||''));
 export const evidencePhoto=r=>typeof r.src==='string'&&r.src.length<=12000000&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(r.src)?r.src:'';
 const scope=r=>JSON.stringify([r.kpmId??'',r.period??'',evidenceKind(r.component)]);
 const slot=r=>JSON.stringify([scope(r),normEvidence(r.component),normEvidence(r.personName)]);
@@ -59,32 +61,34 @@ export function evidencePolicy(rows,{metadata=false}={}){
    for(const r of group)if(r!==latest){archive.add(r);repeatArchive.add(r);}
    repeatCounts.set(latest,group.length);
  }
- const retained=unique.filter(r=>!archive.has(r)),candidates=[],blocked=[],incomplete=[];
+ const retained=unique.filter(r=>!archive.has(r)),candidates=[],blocked=[],incomplete=[],transferable=[];
  for(const r of retained){
    const name=normEvidence(r.personName),kind=evidenceKind(r.component);
-   if(!kind||!eligibleEvidence(r)){state.set(r,'blocked');blocked.push(r);continue;}
+   if(!kind||!eligibleEvidence(r)){state.set(r,'blocked');blocked.push(r);if(kind&&negativeEvidence(r)&&hasPhoto(r,metadata))transferable.push(r);continue;}
    if(!hasPhoto(r,metadata)){state.set(r,'incomplete');incomplete.push(r);continue;}
    const same=retained.filter(v=>scope(v)===scope(r)&&normEvidence(v.personName)===name);
    // A conflicting record for the same member, or an unnamed record that
    // may replace this legacy slot, makes the identity/active report unclear.
    const unknownCurrent=r.sourceKind==='legacy'&&retained.some(v=>scope(v)===scope(r)&&normEvidence(v.component)===normEvidence(r.component)&&!normEvidence(v.personName)&&v.sourceKind==='current');
    state.set(r,!name||same.length!==1||unknownCurrent?'review':'active');
-   candidates.push(r);
+   candidates.push(r);transferable.push(r);
  }
  for(const r of archive)state.set(r,'archive');
- return {retained,candidates,archive:[...archive],repeatArchive:[...repeatArchive],repeatCounts,blocked,incomplete,state};
+ return {retained,candidates,transferable,archive:[...archive],repeatArchive:[...repeatArchive],repeatCounts,blocked,incomplete,state};
 }
 
 // Scope to the actual selected person and component. If a named record is
 // blocked/incomplete, do not quietly substitute an unnamed or older record.
-export function evidenceSelection(policy,componentType,personName){
+export function evidenceSelection(policy,componentType,personName,{sourceStatusAware=false}={}){
  const type=componentType,person=normEvidence(personName);
  const scopeRows=policy.retained.filter(r=>evidenceKind(r.component)===type);
  const exact=scopeRows.filter(r=>normEvidence(r.personName)===person&&person);
  const records=exact.length?exact:scopeRows.filter(r=>!normEvidence(r.personName));
- const allowed=new Set(policy.candidates);
+ const allowed=new Set(sourceStatusAware?policy.transferable:policy.candidates);
  const options=records.filter(r=>allowed.has(r));
- const exactMatch=exact.length===1&&options.length===1&&policy.state.get(options[0])==='active';
+ const selected=options[0];
+ const unknownReplacement=selected?.sourceKind==='legacy'&&scopeRows.some(v=>v.sourceKind==='current'&&!normEvidence(v.personName)&&normEvidence(v.component)===normEvidence(selected.component));
+ const exactMatch=exact.length===1&&options.length===1&&!unknownReplacement&&(policy.state.get(selected)==='active'||sourceStatusAware&&negativeEvidence(selected));
  const confirm=exact.length===0&&options.length===1;
  const match=exactMatch?'exact':confirm?'confirm':'choose';
  return {records,options,match,scopeRows};
