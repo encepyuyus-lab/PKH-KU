@@ -549,7 +549,7 @@ async function action(fn, token, d, arg, rp) {
       let requested;
       if(rp?.mode==='prepare'){
         if(!['LANSIA','AUD'].includes(rp.componentType)||typeof rp.personName!=='string'||!rp.personName.trim()||rp.personName.length>120)throw Error('Periksa anggota');
-        const selection=evidenceSelection(policy,rp.componentType,rp.personName);
+        const selection=evidenceSelection(policy,rp.componentType,rp.personName,{sourceStatusAware:rp.sourceStatusAware===true});
         const display=evidencePreview(policy).filter(r=>policy.state.get(r)==='blocked');
         requested=[...(selection.options.length<=6?selection.options:[]),...display];
       }else if(rp?.mode==='review'){
