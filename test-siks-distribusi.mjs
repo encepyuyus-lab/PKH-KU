@@ -8,7 +8,7 @@ const fixture={generatedAt:'2026-12-28T00:00:00Z',groups:[{id:'g',name:'Kelompok
  {nik:'0000000000000005',name:'Nama Berbeda',localName:'Nama Lama',match:'matched',nameMatch:false,nameVerified:true,opened:true,memberCount:1,completeMembers:1,conflicts:0,groupId:'g',members:[{nik:'0000000000000006',name:'Anggota 3',component:'LANSIA',status:'LENGKAP'}]}
 ]};
 const summary=summarizeRoster(fixture);
-assert.deepEqual(summary,{families:3,matched:2,unmatched:1,nameDifferences:1,members:3,completeMembers:3,conflicts:0,assigned:1,review:1});
+assert.deepEqual(summary,{families:3,matched:2,unmatched:1,nameDifferences:1,members:3,completeMembers:3,conflicts:0,assigned:1,review:2});
 const bytes=rosterWorkbook(fixture),v=new DataView(bytes.buffer),decode=new TextDecoder(),files=new Map();
 let i=0;
 while(v.getUint32(i,true)===0x04034b50){
@@ -16,13 +16,15 @@ while(v.getUint32(i,true)===0x04034b50){
  files.set(name,decode.decode(bytes.slice(i+30+n,i+30+n+size)));i+=30+n+size;
 }
 assert.equal(v.getUint32(i,true),0x02014b50);
-assert.equal(files.size,10);
+assert.equal(files.size,11);
 assert.match(files.get('xl/workbook.xml'),/Perlu Pemeriksaan/);
+assert.match(files.get('xl/workbook.xml'),/Pemeriksaan Identitas/);
+assert.match(files.get('xl/worksheets/sheet6.xml'),/Nama Lama/);
 assert.match(files.get('xl/worksheets/sheet3.xml'),/t="inlineStr"><is><t xml:space="preserve">0000000000000002/);
 assert.match(files.get('xl/worksheets/sheet3.xml'),/=NOTFORMULA\(\)/);
 assert(!files.get('xl/worksheets/sheet3.xml').includes('<f>'));
 assert.match(files.get('xl/worksheets/sheet2.xml'),/Nama Uji &amp; &lt;A&gt;/);
-assert.match(files.get('xl/worksheets/sheet2.xml'),/NAMA BERBEDA - DIKONFIRMASI/);
+assert.match(files.get('xl/worksheets/sheet2.xml'),/NAMA BERBEDA - PERLU KOREKSI/);
 if(process.env.TEST_XLSX_PATH)writeFileSync(process.env.TEST_XLSX_PATH,bytes);
 const src=readFileSync(new URL('./produksi.js',import.meta.url),'utf8');
 const calls=[],db={rpc:async(name,params)=>{calls.push({name,params});return {data:params.aksi==='snapshot'?fixture:params.aksi==='ketua'?[]:{ok:true}};}};
