@@ -7,7 +7,8 @@ const ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const pkg='http://schemas.openxmlformats.org/package/2006/relationships';
 const col=i=>{let s='';for(i++;i;i=Math.floor((i-1)/26))s=String.fromCharCode(65+(i-1)%26)+s;return s;};
-const issue=f=>!f.opened||f.memberCount<1||f.completeMembers!==f.memberCount||f.conflicts>0||f.match!=='matched'||!f.nameMatch&&!f.nameVerified||f.assignedGroupId&&f.assignedGroupId!==f.groupId;
+const identityReview=f=>f.match==='duplicate'||f.match==='archived'||f.match==='matched'&&(!f.nameMatch||f.sameNames?.length>0)||f.match==='unmatched'&&f.sameNames?.length>0&&!f.distinctConfirmed;
+const issue=f=>!f.opened||f.memberCount<1||f.completeMembers!==f.memberCount||f.conflicts>0||f.match!=='matched'||identityReview(f)||f.assignedGroupId&&f.assignedGroupId!==f.groupId;
 export function summarizeRoster(snapshot){
  if(!snapshot||!Array.isArray(snapshot.families)||!Array.isArray(snapshot.groups))throw Error('Data rekonsiliasi tidak lengkap.');
  const f=snapshot.families;
@@ -17,17 +18,18 @@ export function summarizeRoster(snapshot){
   assigned:f.filter(x=>x.match==='unmatched'&&x.assignedGroupId).length,review:f.filter(issue).length};
 }
 function matchLabel(f){
- if(f.match==='matched')return f.nameMatch?'COCOK NIK DAN NAMA':f.nameVerified?'NAMA BERBEDA - DIKONFIRMASI':'NAMA BERBEDA';
+ if(f.match==='matched')return f.nameMatch?(f.sameNames?.length?'NIK COCOK - ADA NAMA SAMA LAIN':'COCOK NIK DAN NAMA'):'NAMA BERBEDA - PERLU KOREKSI';
  if(f.match==='duplicate')return 'NIK GANDA';
  if(f.match==='archived')return 'NIK ADA DI ARSIP';
+ if(f.sameNames?.length&&!f.distinctConfirmed)return 'NAMA SAMA - NIK BERBEDA (DITAHAN)';
  return f.assignedGroupId?'TERDISTRIBUSI - MENUNGGU PENDAFTARAN':'BELUM ADA DI PKH-KU';
 }
 function note(f){
  const v=[];
  if(!f.opened||f.memberCount<1)v.push('Daftar komponen belum lengkap');
  if(f.completeMembers!==f.memberCount||f.conflicts)v.push('Periksa NIK anggota/konflik');
- if(f.sameNames?.length)v.push('Ada nama sama dengan NIK berbeda');
- if(f.match==='matched'&&!f.nameMatch)v.push(f.nameVerified?'Perbedaan nama dikonfirmasi':'Periksa perbedaan nama');
+ if(f.sameNames?.length)v.push(f.distinctConfirmed?'Keluarga berbeda dikonfirmasi':'Ada nama sama dengan NIK berbeda - periksa identitas');
+ if(f.match==='matched'&&!f.nameMatch)v.push('Periksa perbedaan nama; koreksi KPM lama bila identitas sama');
  if(f.assignedGroupId&&f.match==='matched'&&f.assignedGroupId!==f.groupId)v.push('Kelompok penugasan berbeda dari data induk');
  return v.join('; ');
 }
@@ -40,7 +42,15 @@ function rowsFor(snapshot){
   {name:'Keluarga',width:[21,32,32,26,24,40,16,16,14,26,60],rows:[familyHead,...f.map(row)]},
   {name:'Anggota',width:[21,30,26,21,38,24,22,24,40],rows:[['NIK Pengurus','Nama Pengurus','Kelompok PKH-KU','NIK Anggota','Nama Anggota','Komponen SIKS-NG','Status Anggota','Kelompok Tujuan','Status Keluarga'],...f.flatMap(x=>(x.members||[]).map(m=>[x.nik,x.name,x.groupName,m.nik??m.mask,m.name,m.component,m.status,x.assignedGroupName,matchLabel(x)]))]},
   {name:'Belum Terpetakan',width:[21,32,32,26,24,40,16,16,14,26,60],rows:[familyHead,...f.filter(x=>x.match==='unmatched').map(row)]},
-  {name:'Perlu Pemeriksaan',width:[21,32,32,26,24,40,16,16,14,26,60],rows:[familyHead,...f.filter(issue).map(row)]}
+  {name:'Perlu Pemeriksaan',width:[21,32,32,26,24,40,16,16,14,26,60],rows:[familyHead,...f.filter(issue).map(row)]},
+  {name:'Pemeriksaan Identitas',width:[21,34,21,34,26,26,53],rows:[
+   ['NIK SIKS-NG','Nama SIKS-NG','NIK PKH-KU','Nama PKH-KU','Kelompok PKH-KU','Desa','Tindak lanjut'],
+   ...f.filter(identityReview).flatMap(x=>[
+    ...(x.match==='matched'&&!x.nameMatch?[[x.nik,x.name,x.nik,x.localName,x.groupName,'','Nama berbeda - koreksi KPM lama setelah verifikasi']]:[]),
+    ...(x.sameNames||[]).map(m=>[x.nik,x.name,m.nik??m.nikTail,m.name,m.groupName,m.desa,m.archived?'Arsip - periksa manual':m.alsoRecorded?'NIK lama juga terekam - periksa manual':x.match==='matched'?'NIK sudah cocok - periksa kemungkinan KPM ganda':'Nama sama - perbaiki KPM lama bila orang yang sama']),
+    ...(x.match==='duplicate'||x.match==='archived'?[[x.nik,x.name,x.nik,x.localName,x.groupName,'','NIK ganda atau arsip - periksa manual']]:[])
+   ])
+  ]}
  ];
 }
 function sheet(s){
