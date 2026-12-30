@@ -902,7 +902,7 @@ body.role-pendamping-nav #mainBottomNav button[data-role="KETUA"]{display:none!i
 }
 </style></head>
 <body>
-<header><div class="inner"><img class="brand-mark" src="/pkh-ku.svg" alt="Logo PKH-KU"><div class="brand-copy"><div class="brand-kicker"><small>APLIKASI</small></div><h1>PKH-KU</h1><p>Sistem Informasi Pengelolaan Data dan Layanan PKH</p></div><div class="brand-actions"><button type="button" class="about-app-btn about-app-icon-only" onclick="openPkhKuAbout()" aria-label="Informasi Aplikasi PKH-KU" title="Informasi Aplikasi"><span class="about-app-icon" aria-hidden="true">📢</span></button><span class="brand-version-top">v118.36</span></div></div></header>
+<header><div class="inner"><img class="brand-mark" src="/pkh-ku.svg" alt="Logo PKH-KU"><div class="brand-copy"><div class="brand-kicker"><small>APLIKASI</small></div><h1>PKH-KU</h1><p>Sistem Informasi Pengelolaan Data dan Layanan PKH</p></div><div class="brand-actions"><button type="button" class="about-app-btn about-app-icon-only" onclick="openPkhKuAbout()" aria-label="Informasi Aplikasi PKH-KU" title="Informasi Aplikasi"><span class="about-app-icon" aria-hidden="true">📢</span></button><span class="brand-version-top">v118.37</span></div></div></header>
 <div id="pkhKuAboutModal" class="pkhku-about-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pkhKuAboutTitle" onclick="if(event.target===this)closePkhKuAbout()">
  <div class="pkhku-about-card">
   <div class="pkhku-about-head">
@@ -912,7 +912,7 @@ body.role-pendamping-nav #mainBottomNav button[data-role="KETUA"]{display:none!i
   <div class="pkhku-about-body">
    <p><strong>PKH-KU</strong> adalah platform digital terpadu yang dirancang untuk mendukung kinerja pendamping sosial dalam memaksimalkan pendampingan, pengelolaan data, pemantauan, dan evaluasi pelaksanaan Program Keluarga Harapan (PKH), termasuk pencatatan komitmen Keluarga Penerima Manfaat (KPM) serta layanan pendukung lainnya.</p>
    <div class="pkhku-about-section pkhku-about-version">
-    <h3>Informasi Aplikasi</h3><p><strong>v118.36:</strong> Perekaman kampung calon KPM dari Kelompok P2K2 SIKS-NG; rekomendasi kelompok tanpa pendaftaran ulang.</p>
+    <h3>Informasi Aplikasi</h3><p><strong>v118.37:</strong> Menu Asisten SIKS-NG dipisahkan berdasarkan pekerjaan: verifikasi, pengaturan PDF, rekam komponen, dan distribusi KPM.</p>
     <div class="pkhku-about-meta">
      <div><small>Nama aplikasi</small><strong>PKH-KU</strong></div>
      <div><small>Jenis layanan</small><strong>Sistem Informasi Pengelolaan Data dan Layanan PKH</strong></div>
@@ -1340,11 +1340,12 @@ body.role-pendamping-nav #mainBottomNav button[data-role="KETUA"]{display:none!i
 <section id="page-groups" class="panel hidden">
 <h2>Manajemen Kelompok</h2>
 <details id="siksDistPanel" class="panel" style="margin-bottom:16px;background:#f7faf7" ontoggle="if(this.open&&!siksDistSnapshot)loadSiksDistributionUi()">
- <summary style="cursor:pointer;font-weight:800;color:#07533f;padding:4px">Distribusi KPM dari SIKS-NG</summary>
+ <summary style="cursor:pointer;font-weight:800;color:#07533f;padding:4px">Distribusi KPM ke Kelompok</summary>
+ <p class="muted"><b>Cara mendapatkan calon KPM:</b> di SIKS-NG buka Kelompok P2K2 → Tambah Anggota, klik Mulai perekaman calon KPM, lalu salin NIK. NIK yang sudah ada pada data induk PKH-KU dilewati; calon baru diperiksa sebelum dibagikan.</p>
  <p class="muted">Periksa perbedaan nama/NIK sebelum distribusi. Jika orangnya sama, perbaiki data KPM lama; keluarga baru saja diteruskan kepada Ketua untuk dilengkapi.</p>
  <div class="row"><button class="btn secondary" type="button" id="siksDistRefresh" onclick="loadSiksDistributionUi()">Muat ulang</button><button class="btn secondary" type="button" id="siksDistExport" onclick="exportSiksDistributionUi()">Unduh Excel</button></div>
  <div id="siksDistStatus" class="status" role="status"></div>
- <div class="grid"><div class="field"><label for="siksDistSearch">Cari nama atau NIK</label><input id="siksDistSearch" oninput="renderSiksDistributionUi()" placeholder="Nama / NIK"></div><div class="field"><label for="siksDistFilter">Status</label><select id="siksDistFilter" onchange="renderSiksDistributionUi()"><option value="p2k2">Calon P2K2 dengan kampung</option><option value="identity">Periksa identitas (nama/NIK)</option><option value="unassigned">Belum didistribusikan</option><option value="assigned">Terdistribusi, belum terdaftar</option><option value="review">Perlu pemeriksaan</option><option value="matched">Sudah cocok</option></select></div></div>
+ <div class="grid"><div class="field"><label for="siksDistSearch">Cari nama atau NIK</label><input id="siksDistSearch" oninput="renderSiksDistributionUi()" placeholder="Nama / NIK"></div><div class="field"><label for="siksDistFilter">Status</label><select id="siksDistFilter" onchange="renderSiksDistributionUi()"><option value="p2k2">Calon KPM P2K2 (dengan kampung)</option><option value="identity">Periksa identitas (nama/NIK)</option><option value="unassigned">Belum didistribusikan</option><option value="assigned">Terdistribusi, belum terdaftar</option><option value="review">Perlu pemeriksaan</option><option value="matched">Sudah cocok</option></select></div></div>
  <div id="siksDistList"></div><div id="siksDistEditor" class="panel hidden" style="margin:10px 0;background:#fff"></div>
 </details>
 <p class="muted">Struktur folder setiap kelompok menggunakan KPM dan PERIODE KOMITMEN. Foto laporan Komitmen tersimpan pada folder periode terkait.</p>

@@ -11,9 +11,11 @@ export function mountEvidence(owner, call, today, demo=false) {
   // A session can be restored more than once while requests are still resolving.
   // Keep the dashboard launcher idempotent: one active host per document.
   document.getElementById(EVIDENCE_HOST_ID)?.remove();
+  document.getElementById('pkhSchoolSettingsSlot')?.remove();
   const host=document.createElement('div');
   host.id=EVIDENCE_HOST_ID;
   anchor.before(host);
+  const schoolSlot=document.createElement('div');schoolSlot.id='pkhSchoolSettingsSlot';schoolSlot.hidden=true;host.after(schoolSlot);
   const root=host.attachShadow({mode:'closed'});
   root.innerHTML=`
   <style>
@@ -30,7 +32,16 @@ export function mountEvidence(owner, call, today, demo=false) {
   button,input,select,a{font:inherit;border-radius:9px;padding:9px 12px;background:white;color:#075946;border:1px solid #c7dcd4;max-width:100%;min-width:0}
   a,button{font-weight:600;cursor:pointer;text-decoration:none}button:hover,a:hover{background:#e0f5e9}
   button:disabled{cursor:not-allowed;opacity:.6}#siksCall{margin-bottom:8px}#siksStatus:empty{display:none}
-  #launch,.primary{background:#006451;color:white}#launch{width:100%;display:flex;justify-content:space-between;padding:14px}
+  .primary{background:#006451;color:white}
+  .work-menu{padding:14px;border:1px solid #cfe1d7;border-radius:12px;background:#f4f9f5}
+  .work-menu h3{margin:0 0 9px;font-size:16px;color:#07533f}
+  .work-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .work-grid button{min-height:78px;width:100%;text-align:left;display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:11px 12px;font-size:14px;background:#fff;border:1px solid #bbd6c9}
+  .work-grid button:hover{background:#e0f5e9}.work-grid button small{font-weight:400;font-size:12px;margin:0;line-height:1.35;color:#49655e}
+  #workMessage:empty,#recordingStatus:empty{display:none}
+  #recordingStatus{font-weight:650;color:#075946}
+  [hidden]{display:none!important}
+  @media(max-width:480px){.work-grid{grid-template-columns:1fr}.work-grid button{min-height:0}}
   input{flex:1 1 235px}#list{max-height:155px;overflow:auto;margin:10px 0}
   #list button{width:100%;text-align:left;margin:2px 0}#list [aria-pressed=true]{background:#cfefdf;border-color:#007456}
   #cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
@@ -45,17 +56,31 @@ export function mountEvidence(owner, call, today, demo=false) {
   @media(max-width:820px){#cards{grid-template-columns:minmax(0,1fr);gap:8px}#evidenceBody{padding:12px}section{padding:10px}img{height:clamp(152px,35dvh,250px)}}
   @media(max-width:460px),(max-height:420px){header{padding:8px 12px}#evidenceBody{padding:10px}section{padding:8px}}
   </style>
-  <button id="launch">Asisten Eviden <span> Buka →</span></button>
-  <dialog aria-label="Asisten Eviden"><header><b>Asisten Eviden · Pendamping</b><button id="close">Tutup</button></header>
-  <main id="evidenceBody" tabindex="0" autofocus aria-label="Isi Asisten Eviden — gulir untuk melihat laporan"><small id="hint"></small><small id="backgroundStatus" role="status" aria-live="polite">Asisten bekerja di latar belakang ketika penghubung terhubung.</small><small id="siksStatus" role="status" aria-live="polite"></small>
-  <details id="manual" open><summary>Pencarian manual / cadangan</summary><div id="siksCall"><button id="callSiks" class="primary" type="button" disabled>Panggil dari SIKS-NG</button><small>Jika penghubung tidak aktif, salin NIK pengurus lalu klik tombol ini atau tempel NIK lengkap.</small><small id="bridgeStatus" role="status">Pencarian manual tersedia.</small></div>
+  <section class="work-menu" aria-label="Menu pekerjaan SIKS-NG">
+    <h3>Asisten SIKS-NG</h3>
+    <div class="work-grid">
+      <button id="launch" type="button">Verifikasi Lansia &amp; Balita<small>Siapkan foto dan catatan laporan komitmen.</small></button>
+      <button id="educationLaunch" type="button">Pengaturan PDF Pendidikan<small>Tambah sumber absensi sekolah dari Drive.</small></button>
+      <button id="draftLaunch" type="button">Rekam Komponen Keluarga<small>Catat NIK, nama, dan jenis komponen anggota.</small></button>
+      <button id="distributionLaunch" type="button">Distribusi KPM ke Kelompok<small>Periksa calon P2K2 dan tentukan kelompoknya.</small></button>
+    </div>
+    <small id="recordingStatus" role="status"></small><small id="workMessage" role="status"></small>
+  </section>
+  <dialog aria-label="Asisten SIKS-NG"><header><b id="dialogTitle">Verifikasi Lansia &amp; Balita</b><button id="close" type="button">Tutup</button></header>
+  <main id="evidenceBody" tabindex="0" autofocus aria-label="Isi pekerjaan — gulir untuk melihat seluruh isi">
+  <small id="backgroundStatus" role="status" aria-live="polite">PKH-KU siap di latar belakang ketika penghubung terhubung.</small>
+  <div id="evidenceView">
+  <small id="hint"></small><small id="siksStatus" role="status" aria-live="polite"></small>
+  <details id="manual" open><summary>Cari KPM secara manual</summary><div id="siksCall"><button id="callSiks" class="primary" type="button" disabled>Cari dari NIK yang disalin</button><small>Jika penghubung belum aktif, salin NIK pengurus lalu klik tombol ini atau tempel NIK lengkap.</small><small id="bridgeStatus" role="status">Pencarian manual tersedia.</small></div>
   <input id="q" aria-label="Cari keluarga" placeholder="Nama, NIK pengurus, atau kelompok" autocomplete="off"><div id="list"></div></details>
-  <div class="bar"><select id="period" aria-label="Periode"></select><button id="reload">Muat ulang</button></div>
+  <div class="bar"><select id="period" aria-label="Periode laporan"></select><button id="reload" type="button">Muat ulang laporan</button></div>
   <div id="info" role="status"></div>
-  <details id="draftPanel"><summary>Perekaman komponen SIKS-NG</summary><small>Hanya draf. Salin NIK pengurus, buka Aksi, lalu salin NIK setiap anggota. Data induk tidak berubah.</small><div class="bar"><button type="button" id="draftToggle">Mulai perekaman</button><button type="button" id="draftRefresh">Periksa hasil</button><button type="button" id="draftDownload">Unduh Excel</button></div><small id="draftStatus" role="status">Perekaman belum aktif.</small><small id="draftTotals" role="status"></small></details>
-  <div id="observedPanel" hidden><small id="observedStatus" role="status" aria-live="polite"></small><details id="observedMore"><summary>Komponen SIKS-NG teramati</summary><div id="observedList"></div><small>Hanya nama yang terlihat saat membuka formulir; bukan daftar komponen lengkap. Data induk dan laporan tidak berubah.</small></details></div>
+  <div id="observedPanel" hidden><small id="observedStatus" role="status" aria-live="polite"></small><details id="observedMore"><summary>Anggota yang terlihat di formulir</summary><div id="observedList"></div><small>Hanya nama yang terlihat saat membuka formulir; bukan daftar komponen lengkap. Data induk dan laporan tidak berubah.</small></details></div>
   <div id="cards"></div>
-  <small>Foto dan catatan asli. Periksa anggota serta bulan sebelum menyimpan di SIKS-NG. Asisten tidak menekan Simpan otomatis.</small></main></dialog>`;
+  <small>Periksa foto, catatan, anggota, dan bulan sebelum menyimpan di SIKS-NG. Asisten tidak menekan Simpan.</small>
+  </div>
+  <section id="draftPanel" hidden><b>Perekaman daftar anggota keluarga</b><small>Di SIKS-NG → Verifikasi Komitmen: salin NIK pengurus, buka Aksi pada baris yang sama, lalu salin NIK setiap anggota. Hasil hanya draf, bukan perubahan data induk.</small><div class="bar"><button type="button" class="primary" id="draftToggle">Mulai rekam komponen</button><button type="button" id="draftRefresh">Periksa hasil rekaman</button><button type="button" id="draftDownload">Unduh Excel hasil rekaman</button></div><small id="draftStatus" role="status">Perekaman belum aktif.</small><small id="draftTotals" role="status"></small></section>
+  </main></dialog>`;
   const $=id=>root.getElementById(id), dlg=root.querySelector('dialog');
   const add=(parent,tag,value='',cls='')=>{
     const el=document.createElement(tag);el.textContent=value;el.className=cls;parent.append(el);return el;
@@ -66,7 +91,7 @@ export function mountEvidence(owner, call, today, demo=false) {
   for(let y=year;y>=year-4;y--)for(let m=y===year?quarter*3:9;m>=0;m-=3)
     add($('period'),'option',months[m]+' – '+months[m+2]+' '+y).value=y+'-'+m;
   $('hint').textContent=demo?'SIMULASI • Data fiktif. Pilih keluarga untuk mencoba.':'Lansia dan Anak Usia Dini • Pilih arsip keluarga.';
-  let rows=[],selected=null,rev=0,seq=0,clipSeq=0,ready=false,exactNik="";
+  let rows=[],selected=null,rev=0,seq=0,clipSeq=0,ready=false,exactNik="",viewMode='evidence';
   let mirrored=null,mirrorMessage='',mirrorBusy=false;
   let observationRev=0, observation=null, observationMessage='', observedEvent=null;
   function forgetObservation(){
@@ -132,14 +157,14 @@ export function mountEvidence(owner, call, today, demo=false) {
   function mirrorEvent(event){
     if(event.type==='lookup-start'||event.type==='lookup-failed'||event.type==='lookup-clear'){
       forgetObservation();mirrored=null;mirrorBusy=event.type==='lookup-start';mirrorMessage=event.message||(mirrorBusy?'Mencocokkan NIK dari SIKS-NG…':'Pilihan SIKS-NG dikosongkan.');
-      $('launch').textContent='Asisten Eviden · '+mirrorMessage;
-      if(dlg.open){seq++;clipSeq++;clear();exactNik='';$('q').value='';$('list').replaceChildren();$('siksStatus').textContent=mirrorMessage;$('manual').open=false;$('q').disabled=false;$('callSiks').disabled=!ready;}
+      // Matching feedback belongs in the report dialog, not the menu title.
+      if(dlg.open&&viewMode==='evidence'){seq++;clipSeq++;clear();exactNik='';$('q').value='';$('list').replaceChildren();$('siksStatus').textContent=mirrorMessage;$('manual').open=false;$('q').disabled=false;$('callSiks').disabled=!ready;}
       return;
     }
     if(event.type==='lookup-match'){
       mirrored=event.row;mirrorBusy=false;mirrorMessage='KPM cocok: '+event.row.name+' · '+event.row.groupName;
-      $('launch').textContent='Asisten Eviden · '+mirrorMessage;
-      if(dlg.open){
+      // Matching feedback belongs in the report dialog, not the menu title.
+      if(dlg.open&&viewMode==='evidence'){
         seq++;clipSeq++;rows=event.directory;ready=true;exactNik=String(event.row.nik??'').trim();$('q').value='';$('q').disabled=false;$('callSiks').disabled=false;
         $('manual').open=false;$('siksStatus').textContent=mirrorMessage+' — menampilkan laporan.';$('evidenceBody').scrollTop=0;show(event.row);bridgeOpen();
       }
@@ -150,7 +175,7 @@ export function mountEvidence(owner, call, today, demo=false) {
       requestObservation(event);
       return;
     }
-    if(event.type==='prepare-month'&&mirrored?.kpmId===event.kpmId&&dlg.open&&selected?.kpmId===event.kpmId){
+    if(event.type==='prepare-month'&&mirrored?.kpmId===event.kpmId&&dlg.open&&viewMode==='evidence'&&selected?.kpmId===event.kpmId){
       const [year,month]=event.period.split('-').map(Number),start=Math.floor((month-1)/3)*3,value=year+'-'+start;
       if($('period').value!==value){
         if(!Array.from($('period').children).some(o=>o.value===value))add($('period'),'option',months[start]+' – '+months[start+2]+' '+year).value=value;
@@ -177,7 +202,8 @@ export function mountEvidence(owner, call, today, demo=false) {
   $('draftToggle').onclick=()=>{
     if(demo)return;
     draftRecording=!draftRecording;
-    $('draftToggle').textContent=draftRecording?'Hentikan perekaman':'Mulai perekaman';
+    $('draftToggle').textContent=draftRecording?'Hentikan rekam komponen':'Mulai rekam komponen';
+    $('recordingStatus').textContent=draftRecording?'Rekam Komponen Keluarga sedang aktif.':'';
     $('draftStatus').textContent=draftRecording?'Aktif. Salin NIK pengurus di SIKS-NG.':'Perekaman berhenti. Draf tersimpan tetap ada.';
     void refreshDraft();
   };
@@ -195,7 +221,7 @@ export function mountEvidence(owner, call, today, demo=false) {
     }catch(e){$('draftStatus').textContent='Unduhan gagal: '+(e?.message||'periksa koneksi.');}
     finally{downloadButton.disabled=false;}
   };
-  if(demo)$('draftPanel').hidden=true;
+  if(demo)for(const id of ['educationLaunch','draftLaunch','distributionLaunch'])$(id).hidden=true;
   const stopFormProvider=demo?()=>{}:mountFormProvider(call,message=>{$('backgroundStatus').textContent=message;},mirrorEvent,{recording:()=>draftRecording,onDraft:draftFeedback});
   // Extension bridge: no storage, no background clipboard access; only a ready dialog.
   const channel='PKH-SIKS-BRIDGE-1';
@@ -209,7 +235,7 @@ export function mountEvidence(owner, call, today, demo=false) {
     $('bridgeStatus').textContent='Pencarian manual tersedia.';
   }
   function bridgeOpen(){
-    if(!ready||!dlg.open)return;
+    if(!ready||!dlg.open||viewMode!=='evidence')return;
     bridgeClose();
     bridgeToken=globalThis.crypto?.randomUUID?.()||null;
     if(bridgeToken){
@@ -413,7 +439,7 @@ export function mountEvidence(owner, call, today, demo=false) {
       if(mirrored){
         const nik=String(mirrored.nik??'').trim(),matches=rows.filter(r=>String(r.nik??'').trim()===nik);
         if(matches.length===1&&matches[0].kpmId===mirrored.kpmId){mirrored=matches[0];$('manual').open=false;matchNik(nik);$('siksStatus').textContent=mirrorMessage;requestObservation();}
-        else {forgetObservation();mirrored=null;exactNik='';mirrorMessage='Identitas KPM berubah atau ganda. Salin ulang NIK pengurus.';$('siksStatus').textContent=mirrorMessage;$('launch').textContent='Asisten Eviden · '+mirrorMessage;}
+        else {forgetObservation();mirrored=null;exactNik='';mirrorMessage='Identitas KPM berubah atau ganda. Salin ulang NIK pengurus.';$('siksStatus').textContent=mirrorMessage;}
       } else if(exactNik)matchNik(exactNik);
       else if(mirrorBusy||mirrorMessage){$('siksStatus').textContent=mirrorMessage;list();}
       else{list();const r=rows.find(x=>x.kpmId===old);if(r)show(r);}
@@ -425,9 +451,28 @@ export function mountEvidence(owner, call, today, demo=false) {
   $('q').oninput=()=>{forgetObservation();mirrored=null;mirrorBusy=false;mirrorMessage='';clipSeq++;exactNik='';$('siksStatus').textContent='';const value=$('q').value.trim();if(/^[0-9]{16}$/.test(value))matchNik(value);else{clear();list();}};
   $('period').onchange=()=>{if(selected)show(selected);};
   $('reload').onclick=load;
-  $('launch').onclick=()=>{dlg.showModal();$('evidenceBody').scrollTop=0;$('manual').open=!mirrored;load();};
+  function openWork(mode){
+    viewMode=mode;$('workMessage').textContent='';
+    const evidence=mode==='evidence';$('dialogTitle').textContent=evidence?'Verifikasi Lansia & Balita':'Rekam Komponen Keluarga';
+    dlg.setAttribute('aria-label',$('dialogTitle').textContent);
+    $('evidenceView').hidden=!evidence;$('draftPanel').hidden=evidence;dlg.showModal();$('evidenceBody').scrollTop=0;
+    if(evidence){$('manual').open=!mirrored;load();}else{void refreshDraft();}
+  }
+  $('launch').onclick=()=>openWork('evidence');
+  $('draftLaunch').onclick=()=>openWork('draft');
+  $('educationLaunch').onclick=()=>{
+    const panel=document.querySelector('[data-pkh-school-settings]');
+    if(!panel){$('workMessage').textContent='Pengaturan PDF memerlukan Asisten Eviden. Pasang ekstensi terbaru lalu refresh PKH-KU.';return;}
+    schoolSlot.hidden=false;panel.open=true;panel.scrollIntoView({behavior:'smooth',block:'start'});$('workMessage').textContent='';
+  };
+  $('distributionLaunch').onclick=()=>{
+    const panel=document.getElementById('siksDistPanel'),filter=document.getElementById('siksDistFilter');
+    if(!panel||typeof window.navigatePendamping!=='function'){ $('workMessage').textContent='Buka menu Kelompok → Distribusi KPM ke Kelompok.';return;}
+    if(filter)filter.value='p2k2';panel.open=true;window.navigatePendamping('groups');
+    setTimeout(()=>panel.scrollIntoView({behavior:'smooth',block:'start'}),100);
+  };
   $('close').onclick=()=>dlg.close();dlg.onclose=reset;
-  return ()=>{forgetObservation();mirrored=null;stopFormProvider();window.removeEventListener('message',bridgeMessage);reset();dlg.close();host.remove();};
+  return ()=>{forgetObservation();mirrored=null;stopFormProvider();window.removeEventListener('message',bridgeMessage);reset();dlg.close();host.remove();schoolSlot.remove();};
 }
 
 

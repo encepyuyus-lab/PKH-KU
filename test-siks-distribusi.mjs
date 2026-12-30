@@ -72,7 +72,7 @@ assert.deepEqual(await call('getSiksAssigned',{}),[]);
 await assert.rejects(call('correctSiksIdentity',correction));
 await assert.rejects(call('confirmSiksDistinct',{nik:d.nik,confirmed:true}));
 const index=readFileSync(new URL('./index.html',import.meta.url),'utf8');
-assert.match(index,/Distribusi KPM dari SIKS-NG/);assert.match(index,/Penugasan KPM dari Pendamping/);assert.match(index,/assignedNik:assignedKpmNik/);
+assert.match(index,/Distribusi KPM ke Kelompok/);assert.match(index,/Penugasan KPM dari Pendamping/);assert.match(index,/assignedNik:assignedKpmNik/);
 assert.match(src,/aksi:"register"/);
 assert.match(index,/Perbaiki KPM ini/);
 assert.match(index,/localStorage.setItem\('kpmToken',token\)/);

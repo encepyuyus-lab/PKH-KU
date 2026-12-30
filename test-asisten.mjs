@@ -173,6 +173,7 @@ class El {
  set id(value){this._id=value;documentNodes[value]=this}
  get id(){return this._id}
  before(x){hostNodes.push(x);els.host=x}
+ after(x){this.afterNode=x}
  attachShadow(){return this}
  getElementById(id){return els[id]??=new El(id)}
  querySelector(id){return this.getElementById(id)}
@@ -345,7 +346,7 @@ const formSend=async(action,args={},id=randomUUID())=>{
  throw Error('No form response');
 };
 const closedSelection=await formSend('lookup',{nik:'0000000000000012'});
-assert.equal(closedSelection.ok,true);assert.match(els.launch.textContent,/Test A/);assert.equal(els.dialog.open,false);
+assert.equal(closedSelection.ok,true);assert.match(els.host.innerHTML,/id="launch"[^>]*>Verifikasi Lansia &amp; Balita/,'launcher remains a stable work name');assert.equal(els.dialog.open,false);
 let draft=await formSend('prepare',{selectionId:closedSelection.selectionId,personName:'Budi',period:'2026-11',componentType:'LANSIA',allowChoices:true});
 assert.equal(draft.match,'exact');assert.equal(draft.photo,'data:image/png;base64,AA==');assert.equal(els.dialog.open,false,'background preparation must not open the modal');
 assert.deepEqual(observationsByKpm.get('a'),[{period:'2026-11',component:'LANSIA',name:'Budi'}],'member seen in SIKS is saved while dialog closed');
@@ -407,6 +408,20 @@ const reviewBefore=fetched().length;
 await reviewButton.onclick();await wait(5);
 assert.deepEqual(fetched().slice(reviewBefore),['old-valid']);assert.equal(find(month,'img').length,1);
 groupRows.g=normalRows;
+els.close.onclick();
+// Separate work entry: recording can stay active without opening the photo view.
+requested=[];
+els.draftLaunch.onclick();await wait(5);
+assert.equal(els.dialogTitle.textContent,'Rekam Komponen Keluarga');
+assert.equal(els.evidenceView.hidden,true);assert.equal(els.draftPanel.hidden,false);
+assert(!requested.some(x=>x.fn==='evidenceMonth'));
+els.draftToggle.onclick();
+assert.match(els.recordingStatus.textContent,/sedang aktif/);
+els.close.onclick();
+assert.match(els.recordingStatus.textContent,/sedang aktif/);
+els.draftLaunch.onclick();els.draftToggle.onclick();assert.equal(els.recordingStatus.textContent,'');
+els.close.onclick();els.launch.onclick();await wait(10);
+assert.equal(els.evidenceView.hidden,false);assert.equal(els.draftPanel.hidden,true);
 els.close.onclick();
 const secondHost=hostNodes.at(-1);
 assert.notEqual(firstHost,secondHost);
