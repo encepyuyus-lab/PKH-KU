@@ -1,3 +1,5 @@
+import {suggestGroups,locationNameDiff} from './siks-kampung.js';
+window.pkhSuggestGroups=suggestGroups;window.pkhLocationNameDiff=locationNameDiff;
 import {schoolCloudRequest} from './school-cloud-provider.js';
 import {downloadRoster} from './siks-export.js';
 window.pkhDownloadRoster=downloadRoster;
@@ -568,6 +570,14 @@ async function action(fn, token, d, arg, rp) {
       if(ctx!==active)throw Error("Sesi berakhir");
       return result;
     }
+    case "recordSiksCandidateLocation": {
+      if(!owner||previewReadonly)throw Error("Perekaman lokasi hanya untuk Pendamping produksi.");
+      const active=ctx;
+      if(typeof d?.nik!=="string"||!/^\d{16}$/.test(d.nik)||typeof d.name!=="string"||!d.name.trim()||d.name.length>160||typeof d.kampung!=="string"||!d.kampung.trim()||d.kampung.length>100)throw Error("NIK, nama atau kampung belum lengkap.");
+      const result=await rpc("calon_kpm_p2k2",{data:{nik:d.nik,name:d.name,kampung:d.kampung}});
+      if(ctx!==active)throw Error("Sesi berakhir");
+      return result;
+    }
     case "recordSiksDraft":
     case "getSiksDraftSummary": {
       const recording=fn==="recordSiksDraft",active=ctx;
@@ -869,6 +879,7 @@ async function action(fn, token, d, arg, rp) {
       throw Error("Fungsi ini belum terhubung di versi uji.");
   }
 };
+
 
 
 
