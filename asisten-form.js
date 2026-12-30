@@ -129,6 +129,11 @@ export function mountFormProvider(call,onStatus=()=>{},onPreview=()=>{},options=
    let result;
    try{
      if(m.action==='school-cloud')result=await call('evidenceSchoolCloud',m.cloudRequest);
+     else if(m.action==='p2k2-candidate'){
+       const name=safeText(m.draftName,160),kampung=safeText(m.kampung,100);
+       if(!validNik(m.nik)||!name||!kampung)result={ok:false,code:'invalid',message:'NIK, nama, atau kampung belum lengkap.'};
+       else result=await call('recordSiksCandidateLocation',{nik:m.nik,name,kampung});
+     }
      else if(m.action==='lookup')result=await lookup.lookup(m.nik,m.draftName);
      else if(m.action==='prepare')result=await lookup.prepare(m);
      else if(['draft-roster','draft-member'].includes(m.action))result=await lookup.capture(m);
@@ -144,6 +149,7 @@ export function mountFormProvider(call,onStatus=()=>{},onPreview=()=>{},options=
  post('provider-online');
  return ()=>{disposed=true;lookup.dispose();window.removeEventListener('message',listener);post('provider-offline');};
 }
+
 
 
 

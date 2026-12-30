@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {createFormLookup} from './asisten-form.js';
+import {createFormLookup,mountFormProvider} from './asisten-form.js';
 import {evidencePolicy,evidencePreview} from './asisten-active.js';
 const nik='1111222233334444',person='Anggota Uji',period='2026-11';
 let directory=[{nik,kpmId:'unit-1',name:'Pengurus Uji',groupName:'Uji'}];
@@ -113,3 +113,20 @@ console.log('Asisten form: identitas, komponen, periode, ambiguitas, bukti asli,
 
 
 
+
+
+// P2K2 capture does not select Verkom or change its current evidence context.
+const providerMessages=[],locCalls=[],eventListeners=new Map();
+const oldWindow=globalThis.window;
+globalThis.window={location:{origin:'https://pkh-ku.example.invalid'},postMessage(m){providerMessages.push(m)},addEventListener(t,fn){eventListeners.set(t,fn)},removeEventListener(t){eventListeners.delete(t)}};
+const stopProvider=mountFormProvider(async(fn,data)=>{locCalls.push({fn,data});return {ok:true,status:'recorded'};});
+const providerToken=providerMessages.at(-1).token;
+const sendLocation=async(data)=>eventListeners.get('message')({source:globalThis.window,origin:globalThis.window.location.origin,data:{channel:'PKH-FORM-EVIDENCE-2',type:'form-request',token:providerToken,id:'test-p2k2-capture-01',action:'p2k2-candidate',...data}});
+await sendLocation({nik:'0000000000000009',draftName:'Uji Calon',kampung:'Segleng'});
+assert.deepEqual(locCalls.at(-1),{fn:'recordSiksCandidateLocation',data:{nik:'0000000000000009',name:'Uji Calon',kampung:'Segleng'}});
+assert.equal(providerMessages.at(-1).result.status,'recorded');
+await sendLocation({nik:'0000000000000009',draftName:'Uji Calon',kampung:''});
+assert.equal(providerMessages.at(-1).result.code,'invalid');
+assert.equal(locCalls.length,1);
+stopProvider();globalThis.window=oldWindow;
+console.log('P2K2 provider: isolated location recording, validated payload, no Verkom selection.');

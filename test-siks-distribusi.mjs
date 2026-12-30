@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync} from 'node:fs';
+import {suggestGroups,locationNameDiff} from './siks-kampung.js';
 import {rosterWorkbook,summarizeRoster} from './siks-export.js';
 import {evidencePolicy,evidencePreview,evidenceSelection} from './asisten-active.js';
-const fixture={generatedAt:'2026-12-28T00:00:00Z',groups:[{id:'g',name:'Kelompok Uji'}],families:[
+const fixture={generatedAt:'2026-12-28T00:00:00Z',groups:[{id:'g',name:'Kelompok Uji',kampung:'Sawahbera'}],families:[
  {nik:'0000000000000001',name:'Nama Uji & <A>',match:'matched',nameMatch:true,opened:true,memberCount:1,completeMembers:1,conflicts:0,groupId:'g',groupName:'Kelompok Uji',members:[{nik:'0000000000000002',name:'=NOTFORMULA()',component:'SEKOLAH',status:'LENGKAP'}]},
- {nik:'0000000000000003',name:'Keluarga Uji 2',match:'unmatched',opened:true,memberCount:1,completeMembers:1,conflicts:0,assignedGroupId:'g',assignedGroupName:'Kelompok Uji',members:[{nik:'0000000000000004',name:'Anggota 2',component:'LANSIA',status:'LENGKAP'}]},
+ {nik:'0000000000000003',name:'Keluarga Uji 2',nameP2K2:'Keluarga Uji 2',kampungSiks:'Sawah Bera',match:'unmatched',opened:true,memberCount:1,completeMembers:1,conflicts:0,assignedGroupId:'g',assignedGroupName:'Kelompok Uji',members:[{nik:'0000000000000004',name:'Anggota 2',component:'LANSIA',status:'LENGKAP'}]},
  {nik:'0000000000000005',name:'Nama Berbeda',localName:'Nama Lama',match:'matched',nameMatch:false,nameVerified:true,opened:true,memberCount:1,completeMembers:1,conflicts:0,groupId:'g',members:[{nik:'0000000000000006',name:'Anggota 3',component:'LANSIA',status:'LENGKAP'}]}
 ]};
 const summary=summarizeRoster(fixture);
@@ -16,10 +17,12 @@ while(v.getUint32(i,true)===0x04034b50){
  files.set(name,decode.decode(bytes.slice(i+30+n,i+30+n+size)));i+=30+n+size;
 }
 assert.equal(v.getUint32(i,true),0x02014b50);
-assert.equal(files.size,11);
+assert.equal(files.size,12);
 assert.match(files.get('xl/workbook.xml'),/Perlu Pemeriksaan/);
+assert.match(files.get('xl/workbook.xml'),/Calon P2K2/);
+assert.match(files.get('xl/worksheets/sheet6.xml'),/Sawah Bera/);
 assert.match(files.get('xl/workbook.xml'),/Pemeriksaan Identitas/);
-assert.match(files.get('xl/worksheets/sheet6.xml'),/Nama Lama/);
+assert.match(files.get('xl/worksheets/sheet7.xml'),/Nama Lama/);
 assert.match(files.get('xl/worksheets/sheet3.xml'),/t="inlineStr"><is><t xml:space="preserve">0000000000000002/);
 assert.match(files.get('xl/worksheets/sheet3.xml'),/=NOTFORMULA\(\)/);
 assert(!files.get('xl/worksheets/sheet3.xml').includes('<f>'));
@@ -48,7 +51,22 @@ await assert.rejects(make(true)('correctSiksIdentity',correction));
 await assert.rejects(call('correctSiksIdentity',{...correction,confirmed:false}));
 await assert.rejects(call('getSiksAssigned',{}));
 await assert.rejects(make(true)('assignSiksDistribution',d));
+const location={nik:'0000000000000009',name:'Uji P2K2',kampung:'Segleng'};
+await call('recordSiksCandidateLocation',location);
+assert.equal(calls.at(-1).name,'calon_kpm_p2k2');
+assert.deepEqual(calls.at(-1).params.data,location);
+await assert.rejects(make(true)('recordSiksCandidateLocation',location));
+await assert.rejects(call('recordSiksCandidateLocation',{...location,nik:'0000'}));
+const groupSample=[{id:'1',name:'Segleng Rw 06'},{id:'2',name:'Segleng Rw 07'},{id:'3',name:'Sawahbera'},{id:'4',name:'Cigodeg'},{id:'5',name:'Babakan 01'}];
+const candidate={match:'unmatched',name:'UJI',nameP2K2:'uji',kampungSiks:'KP SEGLENG'};
+assert.deepEqual(suggestGroups(candidate,groupSample).map(g=>g.id),['1','2']);
+assert.deepEqual(suggestGroups({...candidate,kampungSiks:'KP. SAWAH BERA'},groupSample).map(g=>g.id),['3']);
+assert.deepEqual(suggestGroups({...candidate,kampungSiks:'Babakan'},groupSample).map(g=>g.id),['5']);
+assert.deepEqual(suggestGroups({...candidate,locationConflict:true},groupSample),[]);
+assert.deepEqual(suggestGroups({...candidate,nameP2K2:'beda'},groupSample),[]);
+assert.deepEqual(suggestGroups({...candidate,match:'matched'},groupSample),[]);
 session.owner=false;
+await assert.rejects(call('recordSiksCandidateLocation',location));
 await assert.rejects(call('getSiksReconciliation',{}));await assert.rejects(call('assignSiksDistribution',d));await assert.rejects(call('confirmSiksName',{nik:d.nik,confirmed:true}));
 assert.deepEqual(await call('getSiksAssigned',{}),[]);
 await assert.rejects(call('correctSiksIdentity',correction));
@@ -70,4 +88,5 @@ local.removeItem(key);local.removeItem('kpmToken');old.setItem(key,'stale');old.
 setup(local,old,()=>({}));assert.equal(local.getItem(key),null);assert.equal(local.getItem('kpmToken'),null);
 
 console.log('OK · Snapshot unik, ekspor XLSX (NIK teks, formula aman), penugasan, konfirmasi nama, peran dan mode uji.');
+
 

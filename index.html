@@ -902,7 +902,7 @@ body.role-pendamping-nav #mainBottomNav button[data-role="KETUA"]{display:none!i
 }
 </style></head>
 <body>
-<header><div class="inner"><img class="brand-mark" src="/pkh-ku.svg" alt="Logo PKH-KU"><div class="brand-copy"><div class="brand-kicker"><small>APLIKASI</small></div><h1>PKH-KU</h1><p>Sistem Informasi Pengelolaan Data dan Layanan PKH</p></div><div class="brand-actions"><button type="button" class="about-app-btn about-app-icon-only" onclick="openPkhKuAbout()" aria-label="Informasi Aplikasi PKH-KU" title="Informasi Aplikasi"><span class="about-app-icon" aria-hidden="true">📢</span></button><span class="brand-version-top">v118.35</span></div></div></header>
+<header><div class="inner"><img class="brand-mark" src="/pkh-ku.svg" alt="Logo PKH-KU"><div class="brand-copy"><div class="brand-kicker"><small>APLIKASI</small></div><h1>PKH-KU</h1><p>Sistem Informasi Pengelolaan Data dan Layanan PKH</p></div><div class="brand-actions"><button type="button" class="about-app-btn about-app-icon-only" onclick="openPkhKuAbout()" aria-label="Informasi Aplikasi PKH-KU" title="Informasi Aplikasi"><span class="about-app-icon" aria-hidden="true">📢</span></button><span class="brand-version-top">v118.36</span></div></div></header>
 <div id="pkhKuAboutModal" class="pkhku-about-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pkhKuAboutTitle" onclick="if(event.target===this)closePkhKuAbout()">
  <div class="pkhku-about-card">
   <div class="pkhku-about-head">
@@ -912,7 +912,7 @@ body.role-pendamping-nav #mainBottomNav button[data-role="KETUA"]{display:none!i
   <div class="pkhku-about-body">
    <p><strong>PKH-KU</strong> adalah platform digital terpadu yang dirancang untuk mendukung kinerja pendamping sosial dalam memaksimalkan pendampingan, pengelolaan data, pemantauan, dan evaluasi pelaksanaan Program Keluarga Harapan (PKH), termasuk pencatatan komitmen Keluarga Penerima Manfaat (KPM) serta layanan pendukung lainnya.</p>
    <div class="pkhku-about-section pkhku-about-version">
-    <h3>Informasi Aplikasi</h3><p><strong>v118.35:</strong> sesi login tetap tersimpan setelah aplikasi ditutup; pemeriksaan dan koreksi nama/NIK KPM lama sebelum distribusi.</p>
+    <h3>Informasi Aplikasi</h3><p><strong>v118.36:</strong> Perekaman kampung calon KPM dari Kelompok P2K2 SIKS-NG; rekomendasi kelompok tanpa pendaftaran ulang.</p>
     <div class="pkhku-about-meta">
      <div><small>Nama aplikasi</small><strong>PKH-KU</strong></div>
      <div><small>Jenis layanan</small><strong>Sistem Informasi Pengelolaan Data dan Layanan PKH</strong></div>
@@ -1344,7 +1344,7 @@ body.role-pendamping-nav #mainBottomNav button[data-role="KETUA"]{display:none!i
  <p class="muted">Periksa perbedaan nama/NIK sebelum distribusi. Jika orangnya sama, perbaiki data KPM lama; keluarga baru saja diteruskan kepada Ketua untuk dilengkapi.</p>
  <div class="row"><button class="btn secondary" type="button" id="siksDistRefresh" onclick="loadSiksDistributionUi()">Muat ulang</button><button class="btn secondary" type="button" id="siksDistExport" onclick="exportSiksDistributionUi()">Unduh Excel</button></div>
  <div id="siksDistStatus" class="status" role="status"></div>
- <div class="grid"><div class="field"><label for="siksDistSearch">Cari nama atau NIK</label><input id="siksDistSearch" oninput="renderSiksDistributionUi()" placeholder="Nama / NIK"></div><div class="field"><label for="siksDistFilter">Status</label><select id="siksDistFilter" onchange="renderSiksDistributionUi()"><option value="identity">Periksa identitas (nama/NIK)</option><option value="unassigned">Belum didistribusikan</option><option value="assigned">Terdistribusi, belum terdaftar</option><option value="review">Perlu pemeriksaan</option><option value="matched">Sudah cocok</option></select></div></div>
+ <div class="grid"><div class="field"><label for="siksDistSearch">Cari nama atau NIK</label><input id="siksDistSearch" oninput="renderSiksDistributionUi()" placeholder="Nama / NIK"></div><div class="field"><label for="siksDistFilter">Status</label><select id="siksDistFilter" onchange="renderSiksDistributionUi()"><option value="p2k2">Calon P2K2 dengan kampung</option><option value="identity">Periksa identitas (nama/NIK)</option><option value="unassigned">Belum didistribusikan</option><option value="assigned">Terdistribusi, belum terdaftar</option><option value="review">Perlu pemeriksaan</option><option value="matched">Sudah cocok</option></select></div></div>
  <div id="siksDistList"></div><div id="siksDistEditor" class="panel hidden" style="margin:10px 0;background:#fff"></div>
 </details>
 <p class="muted">Struktur folder setiap kelompok menggunakan KPM dan PERIODE KOMITMEN. Foto laporan Komitmen tersimpan pada folder periode terkait.</p>
@@ -1653,7 +1653,7 @@ let siksDistSnapshot=null,siksDistRequest=0,siksDistSelected=null,siksAssignedRo
 const siksComplete=f=>f.opened&&f.memberCount>0&&f.completeMembers===f.memberCount&&!f.conflicts;
 const siksIdentityPending=f=>f.match==='matched'&&!f.nameMatch||f.match==='unmatched'&&f.sameNames?.length>0&&!f.distinctConfirmed;
 const siksIdentityReview=f=>siksIdentityPending(f)||f.match==='duplicate'||f.match==='archived'||f.match==='matched'&&f.sameNames?.length>0;
-const siksNeedsReview=f=>!siksComplete(f)||siksIdentityReview(f)||f.match==='matched'&&f.assignedGroupId&&f.assignedGroupId!==f.groupId;
+const siksNeedsReview=f=>f.locationConflict||window.pkhLocationNameDiff?.(f)||!siksComplete(f)||siksIdentityReview(f)||f.match==='matched'&&f.assignedGroupId&&f.assignedGroupId!==f.groupId;
 const siksMatchLabel=f=>f.match==='matched'?(f.nameMatch?(f.sameNames?.length?'NIK cocok · ada nama sama lain':'Cocok NIK dan nama'):'NIK sama · nama berbeda'):f.match==='duplicate'?'NIK ganda':f.match==='archived'?'NIK ada dalam arsip':siksIdentityPending(f)?'Nama sama · NIK berbeda (ditahan)':f.assignedGroupId?'Terdistribusi · belum terdaftar':'Belum ada di PKH-KU';
 async function loadSiksDistributionUi(){
  if(profile?.role!=='PENDAMPING')return;
@@ -1665,7 +1665,7 @@ async function loadSiksDistributionUi(){
   if(!Array.isArray(snap?.families)||!Array.isArray(snap?.groups))throw Error('Data rekonsiliasi tidak lengkap.');
   siksDistSnapshot=snap;siksDistSelected=null;$('siksDistEditor').classList.add('hidden');$('siksDistEditor').replaceChildren();
   const f=snap.families,matched=f.filter(v=>v.match==='matched').length,unassigned=f.filter(v=>v.match==='unmatched'&&!v.assignedGroupId&&!siksIdentityPending(v)).length,pending=f.filter(v=>v.match==='unmatched'&&v.assignedGroupId&&!siksIdentityPending(v)).length,review=f.filter(siksIdentityReview).length;
-  status('siksDistStatus',f.length+' keluarga · '+matched+' cocok NIK · '+unassigned+' belum didistribusikan · '+pending+' menunggu pendaftaran · '+review+' perlu pemeriksaan identitas','ok');
+  status('siksDistStatus',f.length+' keluarga · '+matched+' cocok NIK · '+unassigned+' belum didistribusikan · '+pending+' menunggu pendaftaran · '+review+' perlu pemeriksaan identitas · '+f.filter(v=>v.match==='unmatched'&&v.kampungSiks).length+' calon P2K2 dengan kampung','ok');
   renderSiksDistributionUi();
  }catch(e){if(seq===siksDistRequest){status('siksDistStatus',e.message,'err');siksDistSnapshot=null;$('siksDistList').replaceChildren();$('siksDistEditor').classList.add('hidden');}}
  finally{if(seq===siksDistRequest)$('siksDistRefresh').disabled=false;}
@@ -1674,10 +1674,10 @@ function renderSiksDistributionUi(){
  if(!siksDistSnapshot||profile?.role!=='PENDAMPING')return;
  const mode=$('siksDistFilter').value,q=$('siksDistSearch').value.trim().toLowerCase();
  const rows=siksDistSnapshot.families.filter(f=>{
-  const ok=mode==='identity'?siksIdentityReview(f):mode==='unassigned'?f.match==='unmatched'&&!f.assignedGroupId&&!siksIdentityPending(f):mode==='assigned'?f.match==='unmatched'&&f.assignedGroupId&&!siksIdentityPending(f):mode==='review'?siksNeedsReview(f):f.match==='matched'&&!siksIdentityReview(f);
-  return ok&&(!q||(f.name+' '+f.nik+' '+(f.localName||'')+' '+(f.groupName||'')+' '+(f.assignedGroupName||'')+' '+(f.sameNames||[]).map(v=>[v.name,v.nik,v.groupName].join(' ')).join(' ')).toLowerCase().includes(q));
+  const ok=mode==='p2k2'?f.match==='unmatched'&&!!f.kampungSiks:mode==='identity'?siksIdentityReview(f):mode==='unassigned'?f.match==='unmatched'&&!f.assignedGroupId&&!siksIdentityPending(f):mode==='assigned'?f.match==='unmatched'&&f.assignedGroupId&&!siksIdentityPending(f):mode==='review'?siksNeedsReview(f):f.match==='matched'&&!siksIdentityReview(f);
+  return ok&&(!q||(f.name+' '+f.nik+' '+(f.localName||'')+' '+(f.groupName||'')+' '+(f.assignedGroupName||'')+' '+(f.kampungSiks||'')+' '+(f.nameP2K2||'')+' '+(f.sameNames||[]).map(v=>[v.name,v.nik,v.groupName].join(' ')).join(' ')).toLowerCase().includes(q));
  });
- $('siksDistList').innerHTML='<p class="muted">'+rows.length+' keluarga</p>'+rows.map(f=>'<div class="result" style="align-items:center;flex-wrap:wrap"><div class="info"><strong>'+esc(f.name)+'</strong><div class="muted">NIK …'+esc(f.nik.slice(-4))+' · '+esc(f.completeMembers)+'/'+esc(f.memberCount)+' anggota · '+esc(siksMatchLabel(f))+'</div><small>'+esc(f.groupName||f.assignedGroupName||'')+'</small></div><button class="btn secondary" type="button" onclick="openSiksDistributionUi(&quot;'+esc(f.nik)+'&quot;)">Periksa</button></div>').join('');
+ $('siksDistList').innerHTML='<p class="muted">'+rows.length+' keluarga</p>'+rows.map(f=>'<div class="result" style="align-items:center;flex-wrap:wrap"><div class="info"><strong>'+esc(f.name)+'</strong><div class="muted">NIK …'+esc(f.nik.slice(-4))+' · '+esc(f.completeMembers)+'/'+esc(f.memberCount)+' anggota · '+esc(siksMatchLabel(f))+'</div><small>'+esc(f.groupName||f.assignedGroupName||'')+'</small>'+(f.match==='unmatched'&&f.kampungSiks?'<div class="muted">Kampung KTP: '+esc(f.kampungSiks)+(f.locationConflict?' · Periksa lokasi':'')+'</div>':'')+'</div><button class="btn secondary" type="button" onclick="openSiksDistributionUi(&quot;'+esc(f.nik)+'&quot;)">Periksa</button></div>').join('');
 }
 function openSiksDistributionUi(nik){
  if(profile?.role!=='PENDAMPING')return;
@@ -1685,14 +1685,23 @@ function openSiksDistributionUi(nik){
  siksDistSelected=f;
  const editable=f.match==='unmatched'&&siksComplete(f)&&!siksIdentityPending(f);
  const host=$('siksDistEditor');
+ const suggested=window.pkhSuggestGroups?.(f,siksDistSnapshot.groups)||[],suggestedIds=new Set(suggested.map(g=>g.id));
+ const groupOptions=[...suggested,...siksDistSnapshot.groups.filter(g=>!suggestedIds.has(g.id))];
  host.innerHTML='<div class="row" style="justify-content:space-between"><strong>'+esc(f.name)+'</strong><button class="btn secondary" type="button" onclick="$(&quot;siksDistEditor&quot;).classList.add(&quot;hidden&quot;);siksDistSelected=null">Tutup</button></div><p class="muted">NIK: '+esc(f.nik)+' · '+esc(siksMatchLabel(f))+'</p>'+
  (f.localName?'<p>PKH-KU: '+esc(f.localName)+' · '+esc(f.groupName)+'</p>':'')+
+ (f.kampungSiks?'<div class="panel" style="margin:8px 0"><b>Alamat KTP dari P2K2</b><p>Kampung: '+esc(f.kampungSiks)+' · '+esc(f.nameP2K2||f.name)+'</p>'+
+ (f.locationConflict?'<p style="color:#925500">Salinan berikutnya berbeda: '+esc(f.lastLocationName||'')+' · '+esc(f.lastLocationKampung||'')+'. Periksa alamat sebelum memilih kelompok.</p>':'')+
+ (window.pkhLocationNameDiff?.(f)?'<p style="color:#925500">Nama P2K2 berbeda dari rekaman komponen. Periksa identitas.</p>':'')+
+ (suggested.length?'<p><b>Rekomendasi:</b> '+suggested.map(g=>esc(g.name)).join(' · ')+'</p>':'<p class="muted">Tidak ada rekomendasi pasti; pilih kelompok secara manual setelah pemeriksaan.</p>')+
+ (!siksComplete(f)?'<p class="muted">Komponen belum lengkap. Rekam anggota melalui Verifikasi Komitmen sebelum distribusi.</p>':'')+
+ '<small>Alamat KTP belum tentu domisili sekarang. Kelompok tidak dipilih otomatis.</small></div>':'')+
+
  '<details open><summary>Komponen ('+esc(f.memberCount)+')</summary>'+f.members.map(m=>'<div class="result"><div class="info"><b>'+esc(m.name)+'</b><div class="muted">'+esc(m.component)+' · '+esc(m.nik||m.mask)+' · '+esc(m.status)+'</div></div></div>').join('')+'</details>'+
  (f.match==='matched'&&!f.nameMatch?'<div class="panel" style="margin:8px 0"><b>Perbaiki nama KPM lama</b><p>SIKS-NG: '+esc(f.name)+' · NIK '+esc(f.nik)+'</p><p>PKH-KU: '+esc(f.localName)+' · NIK '+esc(f.nik)+' · '+esc(f.groupName)+'</p><button class="btn" id="siksVerifyName" type="button" onclick="correctSiksIdentityUi(-1)">Perbaiki nama KPM lama</button></div>':'')+
  (f.sameNames?.length?'<div class="panel" style="margin:8px 0"><b>Nama sama dengan NIK berbeda</b><p class="muted">Bandingkan identitas dengan dokumen asli. Jangan membuat KPM baru jika orangnya sama.</p>'+f.sameNames.map((m,i)=>'<div class="result" style="flex-wrap:wrap"><div class="info"><strong>'+esc(m.name)+'</strong><div>PKH-KU: '+esc(m.nik||'NIK belum tercatat')+'</div><small>'+esc(m.groupName)+' · '+esc(m.desa||'')+(m.archived?' · Arsip':'')+(m.alsoRecorded?' · NIK lama juga terekam di SIKS-NG':'')+'</small></div>'+(f.match==='unmatched'&&!m.archived&&!m.alsoRecorded&&m.kpmId?'<button class="btn secondary" type="button" onclick="correctSiksIdentityUi('+i+')">Perbaiki KPM ini</button>':'')+'</div>').join('')+
  (f.match==='unmatched'?(f.distinctConfirmed?'<p>Telah dikonfirmasi sebagai keluarga berbeda.</p>':'<p>Distribusi ditahan sampai identitas diperiksa.</p><label for="siksDistinctReason">Alasan jika benar-benar keluarga berbeda</label><textarea id="siksDistinctReason" maxlength="500" rows="2" placeholder="Alasan berdasarkan dokumen identitas"></textarea><button id="siksDistinctConfirm" class="btn secondary" type="button" onclick="confirmSiksDistinctUi()">Konfirmasi keluarga berbeda</button>'):'<p>Jika terlanjur ada dua data untuk orang yang sama, periksa data induk; tidak ada data yang dihapus otomatis.</p>')+'</div>':'')+
  '<div id="siksNameStatus" class="status" role="status"></div>'+
- (editable?'<div class="field"><label for="siksDistTarget">Kelompok tujuan</label><select id="siksDistTarget"><option value="">Pilih kelompok</option>'+siksDistSnapshot.groups.map(g=>'<option value="'+esc(g.id)+'" '+(g.id===f.assignedGroupId?'selected':'')+'>'+esc(g.name)+(g.desa?' · '+esc(g.desa):'')+'</option>').join('')+'</select></div>'+
+ (editable?'<div class="field"><label for="siksDistTarget">Kelompok tujuan</label><select id="siksDistTarget"><option value="">Pilih kelompok</option>'+groupOptions.map(g=>'<option value="'+esc(g.id)+'" '+(g.id===f.assignedGroupId?'selected':'')+'>'+(suggestedIds.has(g.id)?'Rekomendasi · ':'')+esc(g.name)+(g.desa?' · '+esc(g.desa):'')+'</option>').join('')+'</select></div>'+
  '<button class="btn" type="button" id="siksDistConfirm" onclick="confirmSiksDistributionUi()">Simpan distribusi</button><div id="siksDistEditorStatus" class="status" role="status"></div>':'<p class="muted">Tidak dapat didistribusikan: data telah terdaftar atau memerlukan pemeriksaan NIK dan komponen.</p>');
  host.classList.remove('hidden');host.scrollIntoView({behavior:'smooth',block:'nearest'});
 }
@@ -1720,6 +1729,7 @@ async function confirmSiksDistributionUi(){
  const f=siksDistSelected,btn=$('siksDistConfirm'),groupId=$('siksDistTarget')?.value,group=siksDistSnapshot?.groups.find(g=>g.id===groupId);
  if(!f||!group||!btn||btn.disabled)return;
  if(siksIdentityPending(f)){status('siksDistEditorStatus','Perbaiki atau periksa identitas dahulu.','err');return;}
+ if((f.locationConflict||window.pkhLocationNameDiff?.(f))&&!confirm('Alamat atau nama P2K2 berbeda dari rekaman sebelumnya. Apakah Bapak/Ibu sudah memeriksa identitas, domisili, dan kelompok yang tepat?'))return;
  if(!confirm('Distribusikan '+f.name+' kepada '+group.name+'? Ketua kelompok akan melengkapi data. Data induk belum ditambahkan.'))return;
  btn.disabled=true;
  try{
