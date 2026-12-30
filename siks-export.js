@@ -1,3 +1,4 @@
+import {suggestGroups,locationNameDiff} from './siks-kampung.js';
 // Local-only .xlsx export. Inline text cells preserve all 16 NIK digits and
 // prevent values from being interpreted as formulas. No upload or external API.
 const enc=new TextEncoder();
@@ -8,7 +9,7 @@ const rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const pkg='http://schemas.openxmlformats.org/package/2006/relationships';
 const col=i=>{let s='';for(i++;i;i=Math.floor((i-1)/26))s=String.fromCharCode(65+(i-1)%26)+s;return s;};
 const identityReview=f=>f.match==='duplicate'||f.match==='archived'||f.match==='matched'&&(!f.nameMatch||f.sameNames?.length>0)||f.match==='unmatched'&&f.sameNames?.length>0&&!f.distinctConfirmed;
-const issue=f=>!f.opened||f.memberCount<1||f.completeMembers!==f.memberCount||f.conflicts>0||f.match!=='matched'||identityReview(f)||f.assignedGroupId&&f.assignedGroupId!==f.groupId;
+const issue=f=>f.locationConflict||locationNameDiff(f)||!f.opened||f.memberCount<1||f.completeMembers!==f.memberCount||f.conflicts>0||f.match!=='matched'||identityReview(f)||f.assignedGroupId&&f.assignedGroupId!==f.groupId;
 export function summarizeRoster(snapshot){
  if(!snapshot||!Array.isArray(snapshot.families)||!Array.isArray(snapshot.groups))throw Error('Data rekonsiliasi tidak lengkap.');
  const f=snapshot.families;
@@ -43,6 +44,7 @@ function rowsFor(snapshot){
   {name:'Anggota',width:[21,30,26,21,38,24,22,24,40],rows:[['NIK Pengurus','Nama Pengurus','Kelompok PKH-KU','NIK Anggota','Nama Anggota','Komponen SIKS-NG','Status Anggota','Kelompok Tujuan','Status Keluarga'],...f.flatMap(x=>(x.members||[]).map(m=>[x.nik,x.name,x.groupName,m.nik??m.mask,m.name,m.component,m.status,x.assignedGroupName,matchLabel(x)]))]},
   {name:'Belum Terpetakan',width:[21,32,32,26,24,40,16,16,14,26,60],rows:[familyHead,...f.filter(x=>x.match==='unmatched').map(row)]},
   {name:'Perlu Pemeriksaan',width:[21,32,32,26,24,40,16,16,14,26,60],rows:[familyHead,...f.filter(issue).map(row)]},
+  {name:'Calon P2K2',width:[21,34,30,42,48],rows:[['NIK','Nama P2K2','Kampung KTP','Rekomendasi kelompok','Catatan'],...f.filter(x=>x.match==='unmatched'&&x.kampungSiks).map(x=>[x.nik,x.nameP2K2||x.name,x.kampungSiks,suggestGroups(x,snapshot.groups).map(g=>g.name).join(' · '),[x.locationConflict?'Alamat berbeda - periksa':null,locationNameDiff(x)?'Nama P2K2 berbeda':null,x.sameNames?.length&&!x.distinctConfirmed?'Periksa identitas':null,x.memberCount<1||x.completeMembers!==x.memberCount?'Komponen belum lengkap':null].filter(Boolean).join('; ')||'Periksa domisili sebelum memilih kelompok'])]},
   {name:'Pemeriksaan Identitas',width:[21,34,21,34,26,26,53],rows:[
    ['NIK SIKS-NG','Nama SIKS-NG','NIK PKH-KU','Nama PKH-KU','Kelompok PKH-KU','Desa','Tindak lanjut'],
    ...f.filter(identityReview).flatMap(x=>[
@@ -94,3 +96,4 @@ export function downloadRoster(snapshot){
  const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
  a.download='PKH-KU_Hasil_Perekaman_'+day+'.xlsx';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
+
