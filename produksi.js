@@ -11,10 +11,24 @@ import * as p2Exif from "./exif.js";
 window.p2Exif = p2Exif;
 import { createClient } from "@supabase/supabase-js";
 import { p2k2 } from "./presensi.js";
+// Upgrade existing browser sessions without storing a password. Never revive
+// a legacy tab's credentials after a deliberate sign-out.
+const authKey = 'sb-'+new URL(import.meta.env.VITE_SUPABASE_URL).hostname.split('.')[0]+'-auth-token';
+const migrationKey = 'pkh-session-storage-v1';
+if (!localStorage.getItem(migrationKey)) {
+  if (!localStorage.getItem(authKey) && sessionStorage.getItem(authKey)) {
+    for (const key of [authKey,'username','kpmToken']) {
+      const value=sessionStorage.getItem(key);
+      if(value!==null)localStorage.setItem(key,value);
+    }
+  }
+  localStorage.setItem(migrationKey,'1');
+}
+for (const key of [authKey,'username','kpmToken']) sessionStorage.removeItem(key);
 const db = createClient(
   import.meta.env.VITE_SUPABASE_URL,
   import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-  { auth: { storage: sessionStorage } },
+  { auth: { storage: localStorage, persistSession: true, autoRefreshToken: true } },
 );
 export async function read(request) {
   const { data, error } = await request;
@@ -34,6 +48,23 @@ const now = () =>
 const previewReadonly = import.meta.env.VITE_PREVIEW_READONLY === "1";
 const ok = { message: "Data tersimpan." };
 let ctx;
+let sessionUserId=null,sessionGeneration=0;
+function clearLoginState() {
+  for(const key of ['username','kpmToken']) {
+    localStorage.removeItem(key);sessionStorage.removeItem(key);
+  }
+}
+if (typeof db !== "undefined") db.auth?.onAuthStateChange?.((event,session)=>{
+  if(event==='SIGNED_OUT' || (sessionUserId&&session?.user?.id&&session.user.id!==sessionUserId)){
+    sessionGeneration++;
+    sessionUserId=null;
+    drive?.stop();removeEvidence?.();ctx=null;
+    // On explicit logout the login view is already hidden from other tabs
+    // by the storage event. Revocation also clears this browser's UI.
+    if(event==='SIGNED_OUT')clearLoginState();
+    if(document.body.classList.contains('authenticated')) location.reload();
+  }
+});
 const pending = new Map();
 function share(key, fn) {
   if (!pending.has(key))
@@ -49,13 +80,24 @@ export function image(x) {
     : null;
 }
 async function session(username) {
+  const generation=sessionGeneration;
+  const {data,error}=await db.auth.getSession();
+  if(error)throw error;
+  if(!data?.session?.user){const e=Error("Sesi login tidak tersedia.");e.code="AUTH_REQUIRED";throw e;}
+  const user=data.session.user;
+  username=username||user.email||"";
   removeEvidence?.();
   const role = await rpc("dasbor_saya");
   if (role?.admin) {
+    // The admin page may use its own legacy sessionStorage-based client.
+    const saved=localStorage.getItem(authKey);
+    if(saved)sessionStorage.setItem(authKey,saved);
+    if(username)sessionStorage.setItem("username",username);
+    localStorage.removeItem(authKey);localStorage.removeItem("username");localStorage.removeItem("kpmToken");
     location.replace("/admin.html");
     return new Promise(() => {});
   }
-  if (!role?.profil && !role?.ketua) throw Error("Akun belum aktif.");
+  if (!role?.profil && !role?.ketua) {const e=Error("Akun belum aktif.");e.code="AUTH_REQUIRED";throw e;}
   const owner = !!role.profil;
   const query = db
     .from("kelompok")
@@ -103,6 +145,8 @@ async function session(username) {
     groupName: groups[0]?.groupName,
     chairName: groups[0]?.chairName,
   };
+  if(generation!==sessionGeneration)throw Error("Sesi berubah; buka kembali aplikasi.");
+  sessionUserId=user.id;
   drive?.stop();
   drive=drivePanel(db,owner);
   ctx = { groups, members, profile, owner };
@@ -146,17 +190,23 @@ async function action(fn, token, d, arg, rp) {
     } catch {
       throw Error("Periksa username dan password.");
     }
-    sessionStorage.setItem("username", username);
+    localStorage.setItem("username", username);
     return session(username);
   }
   if (fn === "validateSession")
-    return session(sessionStorage.getItem("username"));
+    return session(localStorage.getItem("username"));
   if (fn === "logout") {
     drive?.stop();
     removeEvidence?.();
-    ctx = null;
-    sessionStorage.removeItem("username");
-    await db.auth.signOut({ scope: "local" });
+    ctx = null;sessionUserId=null;sessionGeneration++;
+    clearLoginState();
+    try {await db.auth.signOut({ scope: "local" });}
+    finally {
+      // Even offline or on a failed sign-out request, remove this browser's
+      // saved credentials; other devices are not signed out.
+      localStorage.removeItem(authKey);sessionStorage.removeItem(authKey);
+      clearLoginState();
+    }
     return;
   }
   if (!ctx) throw Error("Silakan masuk kembali.");
@@ -505,12 +555,16 @@ async function action(fn, token, d, arg, rp) {
     case "getSiksReconciliation":
     case "getSiksAssigned":
     case "confirmSiksName":
+    case "correctSiksIdentity":
+    case "confirmSiksDistinct":
     case "assignSiksDistribution": {
-      const active=ctx,assignment=fn==="assignSiksDistribution",verifyName=fn==="confirmSiksName";
+      const active=ctx,assignment=fn==="assignSiksDistribution",verifyName=fn==="confirmSiksName",
+        correct=fn==="correctSiksIdentity",distinct=fn==="confirmSiksDistinct",mutation=assignment||verifyName||correct||distinct;
       if(fn==="getSiksAssigned"?owner:!owner)throw Error("Akses ditolak");
       if(assignment&&(previewReadonly||typeof d?.nik!=="string"||!/^[0-9]{16}$/.test(d.nik)||!groups.some(g=>g.groupId===d.groupId&&g.active)||d.confirmed!==true))throw Error("Periksa NIK, kelompok, dan konfirmasi.");
-      if(verifyName&&(previewReadonly||typeof d?.nik!=="string"||!/^[0-9]{16}$/.test(d.nik)||d.confirmed!==true))throw Error("Konfirmasi identitas diperlukan.");
-      const result=await rpc("rekonsiliasi_siks",{aksi:assignment?"assign":verifyName?"confirm_name":fn==="getSiksAssigned"?"ketua":"snapshot",data:assignment||verifyName?d:{}});
+      if((verifyName||correct||distinct)&&(previewReadonly||typeof d?.nik!=="string"||!/^[0-9]{16}$/.test(d.nik)||d.confirmed!==true))throw Error("Konfirmasi identitas diperlukan.");
+      const result=await rpc("rekonsiliasi_siks",{aksi:assignment?"assign":verifyName?"confirm_name":correct?"correct_identity":distinct?"confirm_distinct":fn==="getSiksAssigned"?"ketua":"snapshot",data:mutation?d:{}});
+      if(correct&&result?.ok){const m=members.find(v=>v.kpmId===d.kpmId);if(m)m.name=d.sourceName.trim();}
       if(ctx!==active)throw Error("Sesi berakhir");
       return result;
     }
@@ -815,6 +869,7 @@ async function action(fn, token, d, arg, rp) {
       throw Error("Fungsi ini belum terhubung di versi uji.");
   }
 };
+
 
 
 
