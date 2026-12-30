@@ -943,7 +943,7 @@ body.role-pendamping-nav #mainBottomNav button[data-role="KETUA"]{display:none!i
 </div>
 <main>
 <section id="loginPanel" class="panel" style="max-width:430px;margin:25px auto">
-<h2>Login Petugas</h2><div class="field"><label>Username</label><input id="loginUser" autocomplete="username"></div><div class="field" style="margin-top:10px"><label>Password</label><div class="row"><input id="loginPass" type="password" autocomplete="current-password"><button class="btn secondary" type="button" onclick="togglePassword('loginPass',this)">Lihat</button></div></div><button class="btn" style="width:100%;margin-top:14px" onclick="doLogin()">Masuk</button><div id="loginStatus" class="status"></div>
+<h2>Login Petugas</h2><div class="field"><label>Username</label><input id="loginUser" autocomplete="username"></div><div class="field" style="margin-top:10px"><label>Password</label><div class="row"><input id="loginPass" type="password" autocomplete="current-password"><button class="btn secondary" type="button" onclick="togglePassword('loginPass',this)">Lihat</button></div></div><button class="btn" style="width:100%;margin-top:14px" onclick="doLogin()" id="loginSubmit">Masuk</button><button type="button" id="retrySessionBtn" class="btn secondary hidden" style="width:100%;margin-top:8px" onclick="restoreSession()">Coba sambungkan kembali</button><div id="loginStatus" class="status"></div>
 </section>
 <section id="app" class="hidden">
 <div id="drivePanel"></div>
@@ -1341,10 +1341,10 @@ body.role-pendamping-nav #mainBottomNav button[data-role="KETUA"]{display:none!i
 <h2>Manajemen Kelompok</h2>
 <details id="siksDistPanel" class="panel" style="margin-bottom:16px;background:#f7faf7" ontoggle="if(this.open&&!siksDistSnapshot)loadSiksDistributionUi()">
  <summary style="cursor:pointer;font-weight:800;color:#07533f;padding:4px">Distribusi KPM dari SIKS-NG</summary>
- <p class="muted">Pilih kelompok untuk keluarga yang belum terdaftar. Ketua melengkapi alamat, jenis bantuan, komponen sekolah, dan foto identitas sebelum menyimpan ke data induk.</p>
+ <p class="muted">Periksa perbedaan nama/NIK sebelum distribusi. Jika orangnya sama, perbaiki data KPM lama; keluarga baru saja diteruskan kepada Ketua untuk dilengkapi.</p>
  <div class="row"><button class="btn secondary" type="button" id="siksDistRefresh" onclick="loadSiksDistributionUi()">Muat ulang</button><button class="btn secondary" type="button" id="siksDistExport" onclick="exportSiksDistributionUi()">Unduh Excel</button></div>
  <div id="siksDistStatus" class="status" role="status"></div>
- <div class="grid"><div class="field"><label for="siksDistSearch">Cari nama atau NIK</label><input id="siksDistSearch" oninput="renderSiksDistributionUi()" placeholder="Nama / NIK"></div><div class="field"><label for="siksDistFilter">Status</label><select id="siksDistFilter" onchange="renderSiksDistributionUi()"><option value="unassigned">Belum didistribusikan</option><option value="assigned">Terdistribusi, belum terdaftar</option><option value="review">Perlu pemeriksaan</option><option value="matched">Sudah cocok</option></select></div></div>
+ <div class="grid"><div class="field"><label for="siksDistSearch">Cari nama atau NIK</label><input id="siksDistSearch" oninput="renderSiksDistributionUi()" placeholder="Nama / NIK"></div><div class="field"><label for="siksDistFilter">Status</label><select id="siksDistFilter" onchange="renderSiksDistributionUi()"><option value="identity">Periksa identitas (nama/NIK)</option><option value="unassigned">Belum didistribusikan</option><option value="assigned">Terdistribusi, belum terdaftar</option><option value="review">Perlu pemeriksaan</option><option value="matched">Sudah cocok</option></select></div></div>
  <div id="siksDistList"></div><div id="siksDistEditor" class="panel hidden" style="margin:10px 0;background:#fff"></div>
 </details>
 <p class="muted">Struktur folder setiap kelompok menggunakan KPM dan PERIODE KOMITMEN. Foto laporan Komitmen tersimpan pada folder periode terkait.</p>
@@ -1451,32 +1451,55 @@ async function saveKetuaProfileUi(){
  }catch(e){status('ketuaProfileStatus',e.message,'err');}finally{$('ketuaProfileSaveBtn').disabled=false;}
 }
 function callServer(fn,...args){return window.pkh(fn,...args)}
+let restoringSession=false,loginRunning=false,loggingOut=false;
 async function doLogin(){
+ if(loginRunning||restoringSession||loggingOut)return;
+ loginRunning=true;$('loginSubmit').disabled=true;
  try{
   const r=await callServer('login',$('loginUser').value,$('loginPass').value);
   token=r.token;profile=r.profile;
-  sessionStorage.setItem('kpmToken',token);
+  localStorage.setItem('kpmToken',token);
+  $('loginPass').value='';$('retrySessionBtn').classList.add('hidden');
   await boot();
  }catch(e){status('loginStatus',e.message,'err');}
+ finally{loginRunning=false;$('loginSubmit').disabled=false;}
 }
 async function restoreSession(){
- const saved=sessionStorage.getItem('kpmToken');
- if(!saved){return;}
+ const saved=localStorage.getItem('kpmToken');
+ if(!saved||restoringSession||loginRunning||loggingOut||profile)return;
+ restoringSession=true;$('loginSubmit').disabled=true;
+ status('loginStatus','Menyambungkan sesi tersimpan…','');
  try{
   const r=await callServer('validateSession',saved);
+  if(loggingOut||!localStorage.getItem('kpmToken'))return;
   token=r.token;profile=r.profile;
   const last=sessionStorage.getItem('menuPKH');
+  $('retrySessionBtn').classList.add('hidden');
   await boot();
   if(last && last===sessionStorage.getItem('menuPKH')){
    if(profile.role==='PENDAMPING')navigatePendamping(last);else navigateKetua(last);
    if(last==='p2k2')showP2K2Section(sessionStorage.getItem('presensiPKH')||'attendance');
   }
  }catch(e){
-  sessionStorage.removeItem('kpmToken');token='';profile=null;
+  token='';profile=null;
+  document.body.classList.remove('authenticated','role-ketua-nav','role-pendamping-nav');
   $('loginPanel').classList.remove('hidden');$('app').classList.add('hidden');
-  status('loginStatus','Sesi login sudah berakhir. Silakan masuk kembali.','err');
- }
+  if(e.code==='AUTH_REQUIRED'){
+   localStorage.removeItem('kpmToken');sessionStorage.removeItem('kpmToken');
+   $('retrySessionBtn').classList.add('hidden');
+   status('loginStatus','Akun tidak aktif atau sesi tidak lagi sah. Silakan masuk kembali.','err');
+  }else{
+   $('retrySessionBtn').classList.remove('hidden');
+   status('loginStatus','Sesi tetap tersimpan. Koneksi belum siap; coba sambungkan kembali.','err');
+  }
+ }finally{restoringSession=false;$('loginSubmit').disabled=false;}
 }
+window.addEventListener('online',()=>{if(!profile)restoreSession();});
+window.addEventListener('storage',e=>{
+ if(e.key==='kpmToken'&&e.newValue===null&&(profile||restoringSession)&&!loggingOut){
+  $('app').classList.add('hidden');location.reload();
+ }
+});
 async function changePasswordUi(){
  try{
   const current=$('currentPassword').value,newPass=$('newPassword').value,confirm=$('confirmPassword').value;
@@ -1628,8 +1651,10 @@ function navigatePendamping(target){
 
 let siksDistSnapshot=null,siksDistRequest=0,siksDistSelected=null,siksAssignedRows=[],siksAssignedRequest=0,assignedKpmNik='';
 const siksComplete=f=>f.opened&&f.memberCount>0&&f.completeMembers===f.memberCount&&!f.conflicts;
-const siksNeedsReview=f=>!siksComplete(f)||f.match==='duplicate'||f.match==='archived'||f.match==='unmatched'&&f.sameNames?.length>0||f.match==='matched'&&(!f.nameMatch&&!f.nameVerified||f.assignedGroupId&&f.assignedGroupId!==f.groupId);
-const siksMatchLabel=f=>f.match==='matched'?(f.nameMatch?'Cocok NIK dan nama':f.nameVerified?'NIK cocok · nama dikonfirmasi':'NIK cocok · nama berbeda'):f.match==='duplicate'?'NIK ganda':f.match==='archived'?'NIK ada dalam arsip':f.assignedGroupId?'Terdistribusi · belum terdaftar':'Belum ada di PKH-KU';
+const siksIdentityPending=f=>f.match==='matched'&&!f.nameMatch||f.match==='unmatched'&&f.sameNames?.length>0&&!f.distinctConfirmed;
+const siksIdentityReview=f=>siksIdentityPending(f)||f.match==='duplicate'||f.match==='archived'||f.match==='matched'&&f.sameNames?.length>0;
+const siksNeedsReview=f=>!siksComplete(f)||siksIdentityReview(f)||f.match==='matched'&&f.assignedGroupId&&f.assignedGroupId!==f.groupId;
+const siksMatchLabel=f=>f.match==='matched'?(f.nameMatch?(f.sameNames?.length?'NIK cocok · ada nama sama lain':'Cocok NIK dan nama'):'NIK sama · nama berbeda'):f.match==='duplicate'?'NIK ganda':f.match==='archived'?'NIK ada dalam arsip':siksIdentityPending(f)?'Nama sama · NIK berbeda (ditahan)':f.assignedGroupId?'Terdistribusi · belum terdaftar':'Belum ada di PKH-KU';
 async function loadSiksDistributionUi(){
  if(profile?.role!=='PENDAMPING')return;
  const seq=++siksDistRequest;
@@ -1639,8 +1664,8 @@ async function loadSiksDistributionUi(){
   if(seq!==siksDistRequest||profile?.role!=='PENDAMPING')return;
   if(!Array.isArray(snap?.families)||!Array.isArray(snap?.groups))throw Error('Data rekonsiliasi tidak lengkap.');
   siksDistSnapshot=snap;siksDistSelected=null;$('siksDistEditor').classList.add('hidden');$('siksDistEditor').replaceChildren();
-  const f=snap.families,matched=f.filter(v=>v.match==='matched').length,unassigned=f.filter(v=>v.match==='unmatched'&&!v.assignedGroupId).length,pending=f.filter(v=>v.match==='unmatched'&&v.assignedGroupId).length;
-  status('siksDistStatus',f.length+' keluarga · '+matched+' cocok NIK · '+unassigned+' belum didistribusikan · '+pending+' menunggu pendaftaran','ok');
+  const f=snap.families,matched=f.filter(v=>v.match==='matched').length,unassigned=f.filter(v=>v.match==='unmatched'&&!v.assignedGroupId&&!siksIdentityPending(v)).length,pending=f.filter(v=>v.match==='unmatched'&&v.assignedGroupId&&!siksIdentityPending(v)).length,review=f.filter(siksIdentityReview).length;
+  status('siksDistStatus',f.length+' keluarga · '+matched+' cocok NIK · '+unassigned+' belum didistribusikan · '+pending+' menunggu pendaftaran · '+review+' perlu pemeriksaan identitas','ok');
   renderSiksDistributionUi();
  }catch(e){if(seq===siksDistRequest){status('siksDistStatus',e.message,'err');siksDistSnapshot=null;$('siksDistList').replaceChildren();$('siksDistEditor').classList.add('hidden');}}
  finally{if(seq===siksDistRequest)$('siksDistRefresh').disabled=false;}
@@ -1649,8 +1674,8 @@ function renderSiksDistributionUi(){
  if(!siksDistSnapshot||profile?.role!=='PENDAMPING')return;
  const mode=$('siksDistFilter').value,q=$('siksDistSearch').value.trim().toLowerCase();
  const rows=siksDistSnapshot.families.filter(f=>{
-  const ok=mode==='unassigned'?f.match==='unmatched'&&!f.assignedGroupId:mode==='assigned'?f.match==='unmatched'&&f.assignedGroupId:mode==='review'?siksNeedsReview(f):f.match==='matched';
-  return ok&&(!q||(f.name+' '+f.nik+' '+(f.localName||'')+' '+(f.groupName||'')+' '+(f.assignedGroupName||'')).toLowerCase().includes(q));
+  const ok=mode==='identity'?siksIdentityReview(f):mode==='unassigned'?f.match==='unmatched'&&!f.assignedGroupId&&!siksIdentityPending(f):mode==='assigned'?f.match==='unmatched'&&f.assignedGroupId&&!siksIdentityPending(f):mode==='review'?siksNeedsReview(f):f.match==='matched'&&!siksIdentityReview(f);
+  return ok&&(!q||(f.name+' '+f.nik+' '+(f.localName||'')+' '+(f.groupName||'')+' '+(f.assignedGroupName||'')+' '+(f.sameNames||[]).map(v=>[v.name,v.nik,v.groupName].join(' ')).join(' ')).toLowerCase().includes(q));
  });
  $('siksDistList').innerHTML='<p class="muted">'+rows.length+' keluarga</p>'+rows.map(f=>'<div class="result" style="align-items:center;flex-wrap:wrap"><div class="info"><strong>'+esc(f.name)+'</strong><div class="muted">NIK …'+esc(f.nik.slice(-4))+' · '+esc(f.completeMembers)+'/'+esc(f.memberCount)+' anggota · '+esc(siksMatchLabel(f))+'</div><small>'+esc(f.groupName||f.assignedGroupName||'')+'</small></div><button class="btn secondary" type="button" onclick="openSiksDistributionUi(&quot;'+esc(f.nik)+'&quot;)">Periksa</button></div>').join('');
 }
@@ -1658,34 +1683,47 @@ function openSiksDistributionUi(nik){
  if(profile?.role!=='PENDAMPING')return;
  const f=siksDistSnapshot?.families.find(v=>v.nik===nik);if(!f)return;
  siksDistSelected=f;
- const editable=f.match==='unmatched'&&siksComplete(f);
+ const editable=f.match==='unmatched'&&siksComplete(f)&&!siksIdentityPending(f);
  const host=$('siksDistEditor');
  host.innerHTML='<div class="row" style="justify-content:space-between"><strong>'+esc(f.name)+'</strong><button class="btn secondary" type="button" onclick="$(&quot;siksDistEditor&quot;).classList.add(&quot;hidden&quot;);siksDistSelected=null">Tutup</button></div><p class="muted">NIK: '+esc(f.nik)+' · '+esc(siksMatchLabel(f))+'</p>'+
  (f.localName?'<p>PKH-KU: '+esc(f.localName)+' · '+esc(f.groupName)+'</p>':'')+
  '<details open><summary>Komponen ('+esc(f.memberCount)+')</summary>'+f.members.map(m=>'<div class="result"><div class="info"><b>'+esc(m.name)+'</b><div class="muted">'+esc(m.component)+' · '+esc(m.nik||m.mask)+' · '+esc(m.status)+'</div></div></div>').join('')+'</details>'+
- (f.sameNames?.length?'<p style="color:#925500">Ada KPM bernama sama dengan NIK berbeda. Periksa data induk sebelum menambah KPM.</p>'+f.sameNames.map(m=>'<div class="muted">'+esc(m.name)+' · '+esc(m.groupName)+' · NIK …'+esc(m.nikTail)+(m.archived?' · Arsip':'')+'</div>').join(''):'')+
- (f.match==='matched'&&!f.nameMatch&&!f.nameVerified?'<p>Pastikan kedua nama merujuk pada orang yang sama sebelum konfirmasi.</p><button class="btn" type="button" id="siksVerifyName" onclick="confirmSiksNameUi()">Konfirmasi identitas sama</button><div id="siksNameStatus" class="status"></div>':'')+
+ (f.match==='matched'&&!f.nameMatch?'<div class="panel" style="margin:8px 0"><b>Perbaiki nama KPM lama</b><p>SIKS-NG: '+esc(f.name)+' · NIK '+esc(f.nik)+'</p><p>PKH-KU: '+esc(f.localName)+' · NIK '+esc(f.nik)+' · '+esc(f.groupName)+'</p><button class="btn" id="siksVerifyName" type="button" onclick="correctSiksIdentityUi(-1)">Perbaiki nama KPM lama</button></div>':'')+
+ (f.sameNames?.length?'<div class="panel" style="margin:8px 0"><b>Nama sama dengan NIK berbeda</b><p class="muted">Bandingkan identitas dengan dokumen asli. Jangan membuat KPM baru jika orangnya sama.</p>'+f.sameNames.map((m,i)=>'<div class="result" style="flex-wrap:wrap"><div class="info"><strong>'+esc(m.name)+'</strong><div>PKH-KU: '+esc(m.nik||'NIK belum tercatat')+'</div><small>'+esc(m.groupName)+' · '+esc(m.desa||'')+(m.archived?' · Arsip':'')+(m.alsoRecorded?' · NIK lama juga terekam di SIKS-NG':'')+'</small></div>'+(f.match==='unmatched'&&!m.archived&&!m.alsoRecorded&&m.kpmId?'<button class="btn secondary" type="button" onclick="correctSiksIdentityUi('+i+')">Perbaiki KPM ini</button>':'')+'</div>').join('')+
+ (f.match==='unmatched'?(f.distinctConfirmed?'<p>Telah dikonfirmasi sebagai keluarga berbeda.</p>':'<p>Distribusi ditahan sampai identitas diperiksa.</p><label for="siksDistinctReason">Alasan jika benar-benar keluarga berbeda</label><textarea id="siksDistinctReason" maxlength="500" rows="2" placeholder="Alasan berdasarkan dokumen identitas"></textarea><button id="siksDistinctConfirm" class="btn secondary" type="button" onclick="confirmSiksDistinctUi()">Konfirmasi keluarga berbeda</button>'):'<p>Jika terlanjur ada dua data untuk orang yang sama, periksa data induk; tidak ada data yang dihapus otomatis.</p>')+'</div>':'')+
+ '<div id="siksNameStatus" class="status" role="status"></div>'+
  (editable?'<div class="field"><label for="siksDistTarget">Kelompok tujuan</label><select id="siksDistTarget"><option value="">Pilih kelompok</option>'+siksDistSnapshot.groups.map(g=>'<option value="'+esc(g.id)+'" '+(g.id===f.assignedGroupId?'selected':'')+'>'+esc(g.name)+(g.desa?' · '+esc(g.desa):'')+'</option>').join('')+'</select></div>'+
- (f.sameNames?.length?'<label style="display:flex;gap:8px;align-items:center"><input id="siksDistCheckedNames" type="checkbox"> Saya sudah memastikan bukan KPM yang sama dengan NIK berbeda.</label>':'')+
  '<button class="btn" type="button" id="siksDistConfirm" onclick="confirmSiksDistributionUi()">Simpan distribusi</button><div id="siksDistEditorStatus" class="status" role="status"></div>':'<p class="muted">Tidak dapat didistribusikan: data telah terdaftar atau memerlukan pemeriksaan NIK dan komponen.</p>');
  host.classList.remove('hidden');host.scrollIntoView({behavior:'smooth',block:'nearest'});
 }
-async function confirmSiksNameUi(){
- const f=siksDistSelected,b=$('siksVerifyName');if(!f||!b||b.disabled||profile?.role!=='PENDAMPING')return;
- if(!confirm('Konfirmasi bahwa '+f.name+' di SIKS-NG dan '+f.localName+' di PKH-KU adalah orang yang sama? Nama asli masing-masing tidak diubah.'))return;
+async function correctSiksIdentityUi(i){
+ const f=siksDistSelected;if(!f||profile?.role!=='PENDAMPING')return;
+ const m=i===-1?{kpmId:f.kpmId,name:f.localName,nik:f.nik,groupName:f.groupName}:f.sameNames?.[i];
+ if(!m?.kpmId||m.archived||m.alsoRecorded)return;
+ if(!confirm('PERBAIKI KPM LAMA di '+m.groupName+'?\nPKH-KU: '+m.name+' · '+(m.nik||'NIK kosong')+'\nSIKS-NG: '+f.name+' · '+f.nik+'\nPastikan dokumen identitas menunjukkan orang yang sama. Kelompok dan riwayat tidak berubah.'))return;
+ const buttons=$('siksDistEditor').querySelectorAll('button');buttons.forEach(b=>b.disabled=true);
+ try{
+  const r=await callServer('correctSiksIdentity',token,{nik:f.nik,kpmId:m.kpmId,sourceName:f.name,localName:m.name,localNik:m.nik??null,confirmed:true});
+  await loadSiksDistributionUi();status('siksDistStatus',r.message,'ok');
+ }catch(e){status('siksNameStatus',e.message,'err');buttons.forEach(b=>b.disabled=false);}
+}
+async function confirmSiksDistinctUi(){
+ const f=siksDistSelected,b=$('siksDistinctConfirm'),reason=$('siksDistinctReason')?.value.trim();
+ if(!f||!b||b.disabled||profile?.role!=='PENDAMPING')return;
+ if(!reason||reason.length<5){status('siksNameStatus','Isi alasan berdasarkan pemeriksaan identitas.','err');return;}
+ if(!confirm('Yakin seluruh KPM dengan nama sama adalah orang berbeda? Hasil rekaman dapat diteruskan sebagai KPM baru.'))return;
  b.disabled=true;
- try{const r=await callServer('confirmSiksName',token,{nik:f.nik,sourceName:f.name,localName:f.localName,confirmed:true});await loadSiksDistributionUi();status('siksDistStatus',r.message,'ok');}
+ try{const r=await callServer('confirmSiksDistinct',token,{nik:f.nik,sourceName:f.name,candidates:f.sameNames,reason,confirmed:true});await loadSiksDistributionUi();openSiksDistributionUi(f.nik);status('siksDistStatus',r.message,'ok');}
  catch(e){status('siksNameStatus',e.message,'err');b.disabled=false;}
 }
 async function confirmSiksDistributionUi(){
  const f=siksDistSelected,btn=$('siksDistConfirm'),groupId=$('siksDistTarget')?.value,group=siksDistSnapshot?.groups.find(g=>g.id===groupId);
  if(!f||!group||!btn||btn.disabled)return;
- const checkedNames=!f.sameNames?.length||$('siksDistCheckedNames')?.checked===true;
- if(!checkedNames){status('siksDistEditorStatus','Periksa KPM bernama sama dahulu.','err');return;}
+ if(siksIdentityPending(f)){status('siksDistEditorStatus','Perbaiki atau periksa identitas dahulu.','err');return;}
  if(!confirm('Distribusikan '+f.name+' kepada '+group.name+'? Ketua kelompok akan melengkapi data. Data induk belum ditambahkan.'))return;
  btn.disabled=true;
  try{
-  const r=await callServer('assignSiksDistribution',token,{nik:f.nik,groupId,confirmed:true,checkedNames});
+  const r=await callServer('assignSiksDistribution',token,{nik:f.nik,groupId,confirmed:true});
   await loadSiksDistributionUi();status('siksDistStatus',r.message,'ok');
  }catch(e){status('siksDistEditorStatus',e.message,'err');btn.disabled=false;}
 }
@@ -1856,6 +1894,7 @@ async function initKpmTransferUi(){
 
 function showPage(p){['kpm','commit','groups','reconciliation'].forEach(x=>$('page-'+x).classList.toggle('hidden',x!==p));document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===p));if(p==='groups'&&profile.role==='PENDAMPING')loadGroups();if(p==='commit'&&profile&&profile.role==='KETUA')loadCommitOverview();}
 function doLogout(){
+ if(loggingOut)return;loggingOut=true;
  siksDistRequest++;siksAssignedRequest++;siksDistSnapshot=null;siksDistSelected=null;siksAssignedRows=[];assignedKpmNik='';
  for(const id of ['siksDistList','siksDistEditor','siksAssignedList','siksAssignedStatus'])$(id)?.replaceChildren();
  kpmDirectoryPhotoMemory={};kpmDirectoryPhotoPending.clear();kpmDirectoryPhotoObserver?.disconnect();
@@ -1865,15 +1904,16 @@ function doLogout(){
  sessionStorage.removeItem('presensiPKH');
  token='';profile=null;
  document.body.classList.remove('authenticated','role-ketua-nav','role-pendamping-nav');
+ localStorage.removeItem('kpmToken');
  sessionStorage.removeItem('kpmToken');
- sessionStorage.removeItem('kpmToken');
+ $('retrySessionBtn').classList.add('hidden');$('loginSubmit').disabled=true;
  $('app').classList.add('hidden');
  $('loginPanel').classList.remove('hidden');
  const nav=$('mainBottomNav');if(nav)nav.style.display='none';
  $('loginUser').value='';$('loginPass').value='';
  const st=$('loginStatus');if(st){st.textContent='';st.className='status';}
  // Hapus sesi di server di latar belakang; jangan menahan pergantian tampilan.
- if(oldToken){callServer('logout',oldToken).finally(()=>location.reload());}
+ callServer('logout',oldToken||'session').catch(()=>{}).finally(()=>location.reload());
  pageScroller().scrollTo({top:0,behavior:'instant'});
  setTimeout(()=>{const u=$('loginUser');if(u)u.focus();},0);
 }
@@ -3614,3 +3654,4 @@ function pageScroller(){
 })();
 </script>
 </body></html>
+
