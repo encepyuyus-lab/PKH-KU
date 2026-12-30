@@ -54,7 +54,7 @@ function clearLoginState() {
     localStorage.removeItem(key);sessionStorage.removeItem(key);
   }
 }
-db.auth?.onAuthStateChange?.((event,session)=>{
+if (typeof db !== "undefined") db.auth?.onAuthStateChange?.((event,session)=>{
   if(event==='SIGNED_OUT' || (sessionUserId&&session?.user?.id&&session.user.id!==sessionUserId)){
     sessionGeneration++;
     sessionUserId=null;
