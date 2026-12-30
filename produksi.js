@@ -1,3 +1,4 @@
+import {schoolCloudRequest} from './school-cloud-provider.js';
 import {downloadRoster} from './siks-export.js';
 window.pkhDownloadRoster=downloadRoster;
 import { evidencePolicy, evidenceSelection, evidencePreview } from './asisten-active.js';
@@ -161,6 +162,10 @@ async function action(fn, token, d, arg, rp) {
   if (!ctx) throw Error("Silakan masuk kembali.");
   if (fn === "infoDukungan") return read(db.from("dukungan_aplikasi").select("bsi,wa,lokal").single());
   const { groups, members, profile, owner } = ctx;
+  if(fn==="evidenceSchoolCloud"){
+    if(!owner || previewReadonly)throw Error("Penyimpanan sumber hanya untuk Pendamping produksi.");
+    return schoolCloudRequest(db,d);
+  }
   const current = now().slice(0, 7);
   const summary = (bulan) =>
     share("dashboard" + bulan, () => rpc("beranda", { bulan }));
@@ -810,6 +815,7 @@ async function action(fn, token, d, arg, rp) {
       throw Error("Fungsi ini belum terhubung di versi uji.");
   }
 };
+
 
 
 
