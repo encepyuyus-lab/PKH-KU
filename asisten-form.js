@@ -128,7 +128,8 @@ export function mountFormProvider(call,onStatus=()=>{},onPreview=()=>{},options=
    if(m.type!=='form-request'||m.token!==token||typeof m.id!=='string'||!/^[-a-z0-9]{12,80}$/i.test(m.id))return;
    let result;
    try{
-     if(m.action==='lookup')result=await lookup.lookup(m.nik,m.draftName);
+     if(m.action==='school-cloud')result=await call('evidenceSchoolCloud',m.cloudRequest);
+     else if(m.action==='lookup')result=await lookup.lookup(m.nik,m.draftName);
      else if(m.action==='prepare')result=await lookup.prepare(m);
      else if(['draft-roster','draft-member'].includes(m.action))result=await lookup.capture(m);
      else if(m.action==='clear'){lookup.clear();result={ok:true};}
@@ -143,6 +144,7 @@ export function mountFormProvider(call,onStatus=()=>{},onPreview=()=>{},options=
  post('provider-online');
  return ()=>{disposed=true;lookup.dispose();window.removeEventListener('message',listener);post('provider-offline');};
 }
+
 
 
 
